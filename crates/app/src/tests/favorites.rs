@@ -1159,3 +1159,32 @@ fn the_dragged_places_height_is_only_an_upper_limit(cx: &mut TestAppContext) {
     assert!(near(back, dragged), "{dragged:?} -> {back:?}");
     assert_eq!(current(cx).sidebar_split, saved);
 }
+
+/// Each window lays out its own rows. A file chip opens a file, while a folder chip
+/// navigates the active pane.
+#[gpui::test]
+fn bottom_favorites_wrap_and_open_both_target_kinds(cx: &mut TestAppContext) {
+    let (ws, shell, cx) = window_and_shell(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![p("b")]);
+        for i in 0..12 {
+            assert!(st.add_favorite_file(&p(&format!("Long report favorite {i:02}.txt"))));
+        }
+    });
+    cx.simulate_resize(gpui::size(px(800.), px(800.)));
+    refresh(cx);
+    let folder = bounds(cx, &format!("favorite-bar-item {}", p("b").display()));
+    let file = p("Long report favorite 11.txt");
+    let last = bounds(cx, &format!("favorite-bar-item {}", file.display()));
+    assert!(
+        last.origin.y > folder.origin.y,
+        "later shortcuts wrap below the first row"
+    );
+    click(cx, last.center());
+    wait_shell("favorite file opened", || {
+        shell.opened.lock().contains(&file)
+    });
+    click(cx, folder.center());
+    let view = ws.update(cx, |w, _| w.active_view().clone());
+    wait_until(cx, &view, "favorite folder navigation", loaded(r"C:\w\b"));
+}

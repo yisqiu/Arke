@@ -34,6 +34,7 @@ use crate::theme::{self, UiFont as _};
 
 mod backup;
 mod dialogs;
+mod favorite_bar;
 mod home_page;
 pub(crate) mod menuprefs;
 mod nav;
@@ -3121,6 +3122,7 @@ impl Render for Workspace {
                 }
             })
             .child(body)
+            .child(self.render_favorite_bar(window, cx))
             .children(self.render_split_drop_zone(cx))
             // Horizontal tabs: the pin zone floats under the start of the strip, where the pinned
             // tabs are, without moving the tabs.

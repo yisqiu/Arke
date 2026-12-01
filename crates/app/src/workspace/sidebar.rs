@@ -208,6 +208,9 @@ pub(super) enum SidebarAction {
     RenamePlace(PathBuf),
     /// Give a favorite a name of its own, shown on its tile or row (#259).
     RenameFavorite(PathBuf),
+    PickBarFavorites(bool),
+    RenameBarFavorite(PathBuf),
+    RemoveBarFavorite(PathBuf, bool),
     /// Remove from the sidebar Network section.
     ForgetShare(PathBuf),
     /// Remove a saved SFTP/WebDAV location (and its saved password).
@@ -286,7 +289,9 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
-        A::RenamePlace(_) | A::RenameFavorite(_) => Icon::Rename,
+        A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameBarFavorite(_) => Icon::Rename,
+        A::PickBarFavorites(_) => Icon::Plus,
+        A::RemoveBarFavorite(..) => Icon::Pin,
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
@@ -382,7 +387,10 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MoveToList(_)
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
-        | A::RenameFavorite(_) => 1,
+        | A::RenameFavorite(_)
+        | A::PickBarFavorites(_)
+        | A::RenameBarFavorite(_)
+        | A::RemoveBarFavorite(..) => 1,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
         | A::FormatDrive(_)
@@ -940,6 +948,7 @@ fn favorite_default(names: &crate::place_names::Names, places: &[Place], path: &
 
 /// A favorite being renamed in place, and the box it is typed in.
 pub(super) struct FavoriteRename {
+    bar: bool,
     path: PathBuf,
     /// Its name without one of its own; typing it (or nothing) brings it back.
     default: String,
@@ -3731,17 +3740,25 @@ impl Workspace {
 
     /// Starts renaming a favorite in its tile or row. The name is Arke's own and shows only for
     /// the favorite; the folder keeps its name everywhere else.
-    fn start_favorite_rename(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+    fn start_favorite_rename(
+        &mut self,
+        path: &Path,
+        bar: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let places = Arc::clone(&self.active_view().read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         // The box is drawn in the full sidebar, so it has to show.
-        if settings.sidebar_collapsed && !self.peek.is_open() {
+        if !bar && settings.sidebar_collapsed && !self.peek.is_open() {
             return;
         }
         let on_tiles = settings.tiles(&places).iter().any(|p| p == path);
         let default = if on_tiles {
             favorite_default(&settings.place_names, &places, path)
-        } else if settings.pinned.iter().any(|p| p == path) {
+        } else if settings.pinned.iter().any(|p| p == path)
+            || (bar && settings.favorite_files.iter().any(|p| p == path))
+        {
             display_name(path)
         } else {
             return;
@@ -3771,6 +3788,7 @@ impl Workspace {
                 }),
             ];
         self.sidebar_ui.favorite_rename = Some(FavoriteRename {
+            bar,
             path: path.to_path_buf(),
             default,
             input,
@@ -3804,10 +3822,13 @@ impl Workspace {
 
     /// The box to draw for `path` while it is the favorite being renamed.
     fn favorite_rename_box(&self, path: &Path) -> Option<Entity<TextInput>> {
+        self.favorite_rename_at(path, false)
+    }
+    pub(super) fn favorite_rename_at(&self, path: &Path, bar: bool) -> Option<Entity<TextInput>> {
         self.sidebar_ui
             .favorite_rename
             .as_ref()
-            .filter(|r| r.path == path)
+            .filter(|r| r.bar == bar && r.path == path)
             .map(|r| r.input.clone())
     }
 
@@ -4146,7 +4167,22 @@ impl Workspace {
                 crate::global_search::toggle_network(path, cx);
             }
             SidebarAction::RenamePlace(path) => self.start_place_rename(&path, window, cx),
-            SidebarAction::RenameFavorite(path) => self.start_favorite_rename(&path, window, cx),
+            SidebarAction::RenameFavorite(path) => {
+                self.start_favorite_rename(&path, false, window, cx)
+            }
+            SidebarAction::PickBarFavorites(folders) => self.choose_bar_favorites(folders, cx),
+            SidebarAction::RenameBarFavorite(path) => {
+                self.start_favorite_rename(&path, true, window, cx)
+            }
+            SidebarAction::RemoveBarFavorite(path, folder) => {
+                if folder {
+                    self.remove_favorite(&path, cx);
+                } else {
+                    SettingsStore::global(cx).update(cx, |s, cx| {
+                        s.update(|st| st.remove_favorite_file(&path), cx)
+                    });
+                }
+            }
             SidebarAction::ForgetShare(share) => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.forget_share(&share), cx);
