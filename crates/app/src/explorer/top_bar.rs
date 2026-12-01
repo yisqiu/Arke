@@ -231,13 +231,16 @@ impl Explorer {
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
+        search_in_sidebar: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let state = self.search_box_state(window, cx);
         let content = self.search_content_width(window, cx);
         let compact = matches!(state, SearchBox::Idle { .. });
-        let width = if compact {
+        let width = if compact && search_in_sidebar {
+            px(0.)
+        } else if compact {
             theme::h_ctl()
         } else {
             self.search_box_width(state, content, title, window)
@@ -266,19 +269,23 @@ impl Explorer {
                     Some(lead) => Self::title_drag("search-lead", cx).w(lead),
                     None => Self::title_drag("search-lead", cx).flex_1(),
                 })
-                .child(if compact {
-                    super::ghost_button(
-                        "title-search-button",
-                        Icon::Search,
-                        true,
-                        t!("settings.search"),
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.focus_filter_input(window, cx);
-                        }),
+                .children(if compact && search_in_sidebar {
+                    None
+                } else if compact {
+                    Some(
+                        super::ghost_button(
+                            "title-search-button",
+                            Icon::Search,
+                            true,
+                            t!("settings.search"),
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.focus_filter_input(window, cx);
+                            }),
+                        )
+                        .into_any_element(),
                     )
-                    .into_any_element()
                 } else {
-                    self.render_search(state, width, window, cx)
+                    Some(self.render_search(state, width, window, cx))
                 })
                 .child(Self::title_drag("search-trail", cx).flex_1())
                 .into_any_element(),

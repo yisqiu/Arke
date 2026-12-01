@@ -231,7 +231,7 @@ pub fn sidebar_full_width() -> Pixels {
     })
 }
 // Width of the collapsed sidebar: a column of icons (#91).
-scaled!(rail_w, 52.);
+scaled!(rail_w, 68.);
 
 // --- Gaps around the paper (#429) ---
 

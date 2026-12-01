@@ -132,12 +132,40 @@ use crate::shell::PlaceKind;
 use crate::theme;
 use arke_core::filetype::FileKind;
 
+struct ShortcutDragImage;
+
+impl gpui::Render for ShortcutDragImage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size(theme::s_20())
+            .rounded(theme::r_4())
+            .bg(theme::signal_wash())
+    }
+}
+
 /// Side of a rail button.
 const BUTTON: f32 = 36.;
 
+#[derive(Clone, Copy)]
+struct ShortcutDrag(&'static str);
+
+const SHORTCUTS: [&str; 5] = ["search", "home", "this-pc", "shelf", "settings"];
+
+fn shortcut_order(saved: &[String]) -> Vec<&'static str> {
+    let mut order = Vec::with_capacity(SHORTCUTS.len());
+    for id in saved.iter().map(String::as_str).chain(SHORTCUTS) {
+        if let Some(id) = SHORTCUTS.into_iter().find(|known| *known == id)
+            && !order.contains(&id)
+        {
+            order.push(id);
+        }
+    }
+    order
+}
+
 /// Height of `n` buttons stacked with their gaps.
 fn buttons_h(n: f32) -> gpui::Pixels {
-    px(BUTTON) * n + theme::s_2() * (n - 1.).max(0.)
+    theme::scaled_px(44.) * n + theme::s_2() * (n - 1.).max(0.)
 }
 /// How long the pointer must rest, still, on the column before the full sidebar opens over the
 /// content. Moving restarts it and a click cancels it: someone heading for a drive or a tab gets
@@ -163,16 +191,28 @@ fn rail_button(
         .a11y_button(label.to_owned())
         .aria_selected(selected)
         .relative()
-        .size(px(BUTTON))
+        .w(theme::rail_w() - theme::s_8())
+        .h(theme::scaled_px(44.))
         .flex_none()
         .flex()
+        .flex_col()
         .items_center()
         .justify_center()
         .rounded(theme::r_8())
         .cursor_pointer()
         .when(selected, |d| d.bg(theme::selection()))
         .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
+        .gap(theme::s_2())
         .child(icon)
+        .child(
+            div()
+                .w_full()
+                .px(theme::s_2())
+                .text_center()
+                .text_size(theme::fs_11())
+                .truncate()
+                .child(label.to_owned()),
+        )
         .tooltip(super::sidebar::tooltip_text(label.to_owned()))
 }
 
@@ -286,13 +326,10 @@ impl Workspace {
     /// The collapsed sidebar.
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let horizontal = Self::horizontal_tabs(cx);
-        let home_open = self.home_open();
-        let settings_open = self.settings_open();
         let peek = SettingsStore::global(cx).read(cx).settings.sidebar_peek;
         // Hidden sections (#323) leave the rail as they leave the full sidebar.
         let hidden = |section| super::sidebar::section_hidden(section, cx);
-        let (home_hidden, this_pc_hidden) =
-            (hidden(SidebarSection::Home), hidden(SidebarSection::ThisPc));
+        let this_pc_hidden = hidden(SidebarSection::ThisPc);
         let mut places = self.rail_tiles(cx);
         if !places.is_empty() {
             places.push(divider());
@@ -360,15 +397,8 @@ impl Workspace {
                     .items_center()
                     .child(Self::sidebar_toggle(cx)),
             )
-            // Back and forward, which the full sidebar has in its title row.
+            .children(self.rail_shortcuts(cx))
             .child(self.rail_nav(cx))
-            .when(!home_hidden, |d| d.child(Self::rail_home(home_open, cx)))
-            .child(
-                rail_button("rail-this-pc", icon(Icon::Drive, false), &t!("sidebar.this_pc"), false)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.open_this_pc(window, cx);
-                    })),
-            )
             // Places and tabs each scroll on their own when the window is short, like the full
             // sidebar.
             .child(super::sidebar::scrolling(
@@ -390,7 +420,92 @@ impl Workspace {
                 ))
             })
             .child(div().flex_1().min_h(theme::s_8()))
-            .child(Self::rail_settings(settings_open, cx))
+    }
+
+    pub(super) fn rail_shortcuts(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let settings = SettingsStore::global(cx);
+        let order = shortcut_order(&settings.read(cx).settings.sidebar_shortcuts);
+        order
+            .into_iter()
+            .filter_map(|id| {
+                let button =
+                    match id {
+                        "search" => rail_button(
+                            "rail-search",
+                            icon(Icon::Search, false),
+                            &t!("settings.search"),
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            use crate::explorer::FocusFilter;
+                            if this.page_shown() {
+                                this.page_key(window, cx, |explorer, window, cx| {
+                                    explorer.focus_filter(&FocusFilter, window, cx)
+                                });
+                            } else {
+                                this.active_view().clone().update(cx, |explorer, cx| {
+                                    explorer.focus_filter(&FocusFilter, window, cx)
+                                });
+                            }
+                        }))
+                        .into_any_element(),
+                        "home" if !super::sidebar::section_hidden(SidebarSection::Home, cx) => {
+                            Self::rail_home(self.home_open(), cx)
+                        }
+                        "this-pc" => rail_button(
+                            "rail-this-pc",
+                            icon(Icon::Drive, false),
+                            &t!("sidebar.this_pc"),
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.open_this_pc(window, cx)
+                        }))
+                        .into_any_element(),
+                        "shelf" => Self::rail_shelf(cx),
+                        "settings" => Self::rail_settings(self.settings_open(), cx),
+                        _ => return None,
+                    };
+                Some(
+                    div()
+                        .id(gpui::SharedString::from(format!("rail-shortcut-{id}")))
+                        .flex_none()
+                        .on_drag(ShortcutDrag(id), |_, _, _, cx| {
+                            cx.new(|_| ShortcutDragImage)
+                        })
+                        .drag_over::<ShortcutDrag>(|style, _, _, _| style.bg(theme::signal_wash()))
+                        .on_drop(cx.listener(move |_, dragged: &ShortcutDrag, _, cx| {
+                            if dragged.0 == id {
+                                return;
+                            }
+                            SettingsStore::global(cx).update(cx, |store, cx| {
+                                store.update(
+                                    |settings| {
+                                        let mut order = shortcut_order(&settings.sidebar_shortcuts);
+                                        let Some(from) =
+                                            order.iter().position(|item| *item == dragged.0)
+                                        else {
+                                            return;
+                                        };
+                                        let Some(target) =
+                                            order.iter().position(|item| *item == id)
+                                        else {
+                                            return;
+                                        };
+                                        let item = order.remove(from);
+                                        order.insert(target, item);
+                                        settings.sidebar_shortcuts =
+                                            order.into_iter().map(str::to_owned).collect();
+                                    },
+                                    cx,
+                                )
+                            });
+                        }))
+                        .child(button)
+                        .into_any_element(),
+                )
+            })
+            .collect()
     }
 
     /// Home: open (Ctrl: in a new tab), or closed again while it is open.
@@ -601,7 +716,6 @@ impl Workspace {
                 .into_any_element(),
             );
         }
-        out.push(Self::rail_shelf(cx));
         out
     }
 
@@ -805,7 +919,10 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PEEK_OPEN).await;
             let _ = this.update(cx, |this, cx| {
-                if this.peek.is_current(ticket) && theme::sidebar_collapsed() {
+                if this.peek.is_current(ticket)
+                    && theme::sidebar_collapsed()
+                    && !cx.has_active_drag()
+                {
                     this.peek.open = true;
                     cx.notify();
                 }

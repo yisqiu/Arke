@@ -592,6 +592,8 @@ pub(crate) struct Settings {
     pub(crate) dark_shade: DarkShade,
     /// The sidebar is collapsed to a column of icons (Ctrl+B).
     pub(crate) sidebar_collapsed: bool,
+    /// Stable shortcut IDs, in the order shown in the sidebar.
+    pub(crate) sidebar_shortcuts: Vec<String>,
     /// The collapsed sidebar opens over the content while the pointer rests on it (#122).
     pub(crate) sidebar_peek: bool,
     /// This PC's tree opens down to the current folder and scrolls to it (#241); off, the tree
@@ -846,6 +848,7 @@ impl Default for Settings {
             material: Material::default(),
             dark_shade: DarkShade::default(),
             sidebar_collapsed: false,
+            sidebar_shortcuts: Vec::new(),
             sidebar_peek: false,
             sidebar_follow: false,
             collapsed_sections: Vec::new(),

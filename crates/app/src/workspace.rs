@@ -2668,7 +2668,9 @@ impl Workspace {
     ) -> AnyElement {
         let view = self.active_view().clone();
         let title = self.title_layout.clone();
-        let title_row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
+        let title_row = view.update(cx, |e, cx| {
+            e.render_title_row(&title, self.sidebar_between_panes(), window, cx)
+        });
         div()
             .flex()
             .flex_col()
@@ -3302,6 +3304,15 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(self.render_brand_row(cx))
+            .when(self.sidebar_between_panes(), |body| {
+                body.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_center()
+                        .children(self.rail_shortcuts(cx)),
+                )
+            })
             .children(self.render_home_button(cx))
             .child(self.render_sidebar(cx))
             .child(self.render_sidebar_footer(cx));
