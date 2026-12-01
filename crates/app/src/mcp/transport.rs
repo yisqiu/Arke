@@ -164,7 +164,7 @@ pub(super) fn start(cx: &mut App) -> Result<Server, String> {
                 let result = if name == "ping" {
                     Ok(json!(true))
                 } else if name == "arke_controls" {
-                    super::accessible::handle(&req["args"])
+                    crate::platform::accessible_controls::handle(&req["args"])
                 } else {
                     let (reply, wait) = flume::bounded(1);
                     let job = Job {

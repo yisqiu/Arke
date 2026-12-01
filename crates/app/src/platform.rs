@@ -23,6 +23,9 @@
 //! Only Windows is implemented. Modules that exist only there (the uninstaller, the legacy tools)
 //! are declared on Windows alone and call `crate::platform::windows` directly.
 
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::accessible_controls;
+
 pub(crate) mod context_menu;
 pub(crate) mod http;
 pub(crate) mod sys;

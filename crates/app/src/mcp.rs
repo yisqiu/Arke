@@ -1,5 +1,4 @@
 //! MCP stdio for local AI clients. Each tool runs in an explicitly enabled Arke process.
-mod accessible;
 mod transport;
 mod ui;
 use crate::settings::SettingsStore;

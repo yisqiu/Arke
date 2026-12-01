@@ -7,7 +7,6 @@ use windows::Win32::{
     UI::{Accessibility::*, WindowsAndMessaging::*},
 };
 use windows::core::{BOOL, BSTR};
-type Reply = Result<Value, String>;
 
 fn windows() -> Vec<HWND> {
     unsafe extern "system" fn visit(h: HWND, data: LPARAM) -> BOOL {
@@ -45,7 +44,12 @@ fn inspect(e: &IUIAutomationElement, node: &[usize]) -> Value {
         json!({"node":node,"name":name,"automation_id":id,"kind":kind,"enabled":e.CurrentIsEnabled().is_ok_and(|v|v.as_bool()),"identity":[name,id,kind]})
     }
 }
-pub(super) fn handle(args: &Value) -> Reply {
+/// Inspect or operate controls in the current process. Run on a dedicated COM worker.
+///
+/// # Errors
+/// Returns an error when a control has disappeared, changed identity, or does not
+/// support the requested UI Automation pattern.
+pub fn handle(args: &Value) -> Result<Value, String> {
     // All COM objects are used and released on this worker before its apartment is released.
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED)
