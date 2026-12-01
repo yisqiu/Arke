@@ -5,8 +5,9 @@
 //! - `Folder\shell\open\command` and `Folder\shell\explore\command` run `"<arke.exe>" "%1"`, with
 //!   `DelegateExecute` set to Arke's COM class once it was checked to work ([`VerbMode::Com`]), or
 //!   empty so the shell runs the command line instead of its stock handler ([`VerbMode::Command`]).
-//!   Every way the shell opens a folder, including `SHOpenFolderAndSelectItems` ("Show in folder" of
-//!   browsers and editors), goes through these verbs, so no File Explorer window is created.
+//!   With a different per-user default verb (for example Directory Opus’s `openindopus`),
+//!   `Folder\shell` selects `open` while Arke is enabled. Double-click and `SHOpenFolderAndSelectItems` ("Show in folder" of
+//!   browsers and editors) then go through these verbs.
 //!   The COM class can be registered on its own first ([`register_com_class`]), so the verbs go
 //!   straight to COM mode without ever holding an empty `DelegateExecute` on the way (#540).
 //! - Win+E: `CLSID\{52205fd8-...}\shell\opennewwindow\command` with an empty `DelegateExecute`
@@ -42,6 +43,7 @@ const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 /// the caller starting `arke.exe "%1"` itself, which some programs can't (WPS Office blocks every
 /// program it would start).
 pub const ARKE_CLSID: &str = "{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
+const FOLDER_SHELL: &str = r"Software\Classes\Folder\shell";
 /// Verbs of the `Folder` class that open a folder.
 const FOLDER_VERBS: [&str; 2] = ["open", "explore"];
 
@@ -126,6 +128,9 @@ mod hex {
 /// The per-user registry, keys relative to `HKEY_CURRENT_USER`. The value name `""` is a key's
 /// default value.
 pub trait Registry: Send + Sync {
+    /// Advises the shell to refresh its association cache after changes are committed.
+    fn associations_changed(&self) {}
+
     /// The value, or `None` when the key or the value does not exist.
     ///
     /// # Errors
@@ -307,11 +312,13 @@ fn com_class_key() -> String {
 fn in_put_back_order(entries: &mut [BackupEntry]) {
     let class = com_class_key();
     entries.sort_by_key(|entry| {
-        // 0: a command (the default value), 1: anything else (`DelegateExecute`), 2: the class.
-        if entry.key.eq_ignore_ascii_case(&class) {
-            2
+        // Restore the original default verb first, before dismantling Arke’s open command.
+        if entry.key.eq_ignore_ascii_case(FOLDER_SHELL) {
+            0
+        } else if entry.key.eq_ignore_ascii_case(&class) {
+            3
         } else {
-            u8::from(!entry.value.is_empty())
+            1 + u8::from(!entry.value.is_empty())
         }
     });
 }
@@ -448,11 +455,35 @@ pub fn apply_mode(
     win_e: bool,
     mode: VerbMode,
 ) -> Result<Applied, Error> {
-    let mut applied = apply_specs(reg, store, &specs(exe, win_e, mode))?;
+    let mut desired = specs(exe, win_e, mode);
+    // An explicitly selected custom verb wins over both commands Arke registered. Only
+    // take ownership of the selector when needed. In particular, a pre-existing "open"
+    // belongs to the user, and a restore without a backup must never remove it.
+    if competing_folder_verb(reg)?.is_some() {
+        desired.push(Spec {
+            key: FOLDER_SHELL.into(),
+            value: "",
+            data: "open".into(),
+            pattern: Pattern::Literal("open".into()),
+        });
+    }
+    let mut applied = apply_specs(reg, store, &desired)?;
     if !win_e {
         applied.dropped = drop_win_e(reg, store)?;
     }
+    if applied.written > 0 || applied.dropped > 0 {
+        reg.associations_changed();
+    }
     Ok(applied)
+}
+
+fn competing_folder_verb(reg: &dyn Registry) -> Result<Option<String>, Error> {
+    Ok(reg
+        .read(FOLDER_SHELL, "")?
+        .and_then(|v| v.as_sz())
+        .filter(|verb| {
+            !verb.is_empty() && !FOLDER_VERBS.iter().any(|v| verb.eq_ignore_ascii_case(v))
+        }))
 }
 
 /// Registers only Arke's COM class (for the exe at `exe`), with its backup entry, and leaves the
@@ -645,6 +676,9 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
     keys.extend(entries.iter().flat_map(|e| managed_chain(&e.key)));
     delete_empty(reg, keys)?;
     store.remove()?;
+    if done.values > 0 {
+        reg.associations_changed();
+    }
     Ok(done)
 }
 
@@ -770,6 +804,12 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
             };
             format!("- COM class: {who}")
         }))
+        .chain(
+            competing_folder_verb(reg)
+                .ok()
+                .flatten()
+                .map(|verb| format!("- default folder verb: {verb} (takes precedence over open)")),
+        )
         .collect()
 }
 
@@ -1046,6 +1086,53 @@ mod tests {
 
     fn cmd(exe: &str) -> String {
         format!(r#""{exe}" "%1""#)
+    }
+
+    #[test]
+    fn double_click_uses_arke_and_restores_the_previous_default_verb() {
+        const SHELL: &str = r"Software\Classes\Folder\shell";
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        reg.put(SHELL, "", "openindopus");
+        reg.put(
+            &format!(r"{SHELL}\openindopus\command"),
+            "",
+            "dopusrt.exe /nodde",
+        );
+        let before = reg.snapshot();
+
+        assert!(
+            describe(&reg, exe())
+                .iter()
+                .any(|line| line.contains("openindopus"))
+        );
+        // The default action runs this verb, even when Arke registered an open command.
+        apply_scoped(&reg, &backup, exe(), false).unwrap();
+        assert_eq!(reg.text(SHELL, "").as_deref(), Some("open"));
+        assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(EXE));
+        let again = apply_scoped(&reg, &backup, exe(), false).unwrap();
+        assert_eq!(again.written, 0);
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.snapshot(), before);
+
+        // Respect a handler the user selected after enabling Arke.
+        apply_scoped(&reg, &backup, exe(), false).unwrap();
+        reg.put(SHELL, "", "another_app");
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.text(SHELL, "").as_deref(), Some("another_app"));
+    }
+
+    #[test]
+    fn an_existing_open_selector_is_not_owned_by_arke() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        reg.put(FOLDER_SHELL, "", "open");
+        let before = reg.snapshot();
+        apply_scoped(&reg, &backup, exe(), false).unwrap();
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.snapshot(), before);
+        restore(&reg, &backup).unwrap(); // No backup: the selector stays user-owned.
+        assert_eq!(reg.snapshot(), before);
     }
 
     #[test]

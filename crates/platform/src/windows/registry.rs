@@ -66,6 +66,12 @@ fn open(
 }
 
 impl Registry for UserRegistry {
+    fn associations_changed(&self) {
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+        // SAFETY: SHCNE_ASSOCCHANGED takes no item pointers.
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    }
+
     fn read(&self, key: &str, value: &str) -> Result<Option<RegValue>, Error> {
         let Some(open) = open(key, KEY_READ)? else {
             return Ok(None);
