@@ -201,6 +201,7 @@ impl Workspace {
                 self.show_home(false, window, cx);
                 self.focus_active(window, cx);
             }
+            arke_core::NavPage::ThisPc => self.show_this_pc(window, cx),
             arke_core::NavPage::RecycleBin => {
                 self.pages.recycle = None;
                 self.show_recycle(false, window, cx);
@@ -245,7 +246,7 @@ impl Workspace {
             let id = view.entity_id();
             let covered = match view.read(cx).page() {
                 None => continue,
-                Some(arke_core::NavPage::Home) => {
+                Some(arke_core::NavPage::Home | arke_core::NavPage::ThisPc) => {
                     self.pages.homes.iter().any(|p| p.owner.view == id)
                 }
                 Some(arke_core::NavPage::RecycleBin) => recycle == Some(id),

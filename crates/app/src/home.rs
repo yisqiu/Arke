@@ -464,6 +464,7 @@ pub(crate) struct HomePage {
     selected_card: Option<String>,
     focus: FocusHandle,
     scroll: ScrollHandle,
+    drives_only: bool,
     /// The favorite card being dragged: its cell stays empty while the card is under the pointer.
     dragging: Option<PathBuf>,
     /// Where each favorite card's cell is, as last reported while dragging.
@@ -598,6 +599,7 @@ impl HomePage {
             selected_card: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            drives_only: false,
             dragging: None,
             card_cells: std::collections::HashMap::new(),
             card_shift: std::collections::HashMap::new(),
@@ -636,6 +638,12 @@ impl HomePage {
             }
         })
         .detach();
+    }
+
+    pub(crate) fn show_drives(&mut self, cx: &mut Context<Self>) {
+        self.drives_only = true;
+        self.scroll.set_offset(point(px(0.), px(0.)));
+        cx.notify();
     }
 
     /// Drives or network locations changed (plugged, connected): swap in the new list.
@@ -1722,18 +1730,22 @@ impl Render for HomePage {
                                     .px(theme::s_4())
                                     .text_size(theme::fs_24())
                                     .font_weight(theme::FW_STRONG)
-                                    .child(t!("home.title").into_owned()),
+                                    .child(if self.drives_only {
+                                        t!("sidebar.this_pc").into_owned()
+                                    } else {
+                                        t!("home.title").into_owned()
+                                    }),
                             )
-                            .when(has_quick, |d| {
+                            .when(has_quick && !self.drives_only, |d| {
                                 d.child(Self::section(t!("sidebar.favorites")))
                                     .child(cards(quick))
                             })
                             .child(Self::section(t!("home.drives")))
                             .child(cards(drives))
-                            .when(has_net, |d| {
+                            .when(has_net && !self.drives_only, |d| {
                                 d.child(Self::section(t!("home.network"))).child(cards(net))
                             })
-                            .when(self.show_recent, |d| {
+                            .when(self.show_recent && !self.drives_only, |d| {
                                 d.child(Self::section(t!("home.recent")))
                                     .child(self.render_recent(cx))
                             }),

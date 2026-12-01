@@ -486,6 +486,7 @@ pub(crate) enum ExplorerEvent {
     },
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
+    OpenThisPc,
     /// An operation changed this remote folder (servers send no change notifications; panes
     /// showing it relist).
     RemoteChanged(PathBuf),
@@ -1823,6 +1824,13 @@ impl Explorer {
         !self.locked && steps != 0 && self.step_history(NavKind::Jump { back, steps }, cx)
     }
 
+    fn can_go_up(&self) -> bool {
+        self.display_path().is_some_and(|path| {
+            arke_core::path::parent(path).is_some()
+                || crate::place_names::drive_letter(path).is_some()
+        })
+    }
+
     pub(crate) fn go_up(&mut self, _: &GoUp, _: &mut Window, cx: &mut Context<Self>) {
         let Some(here) = self.display_path().map(Path::to_path_buf) else {
             return;
@@ -1831,6 +1839,8 @@ impl Explorer {
             // From a share root (`\\server\docs`) up to the server: select the share.
             let came_from = arke_core::path::leaf_name(&here).map(Arc::from);
             self.navigate_selecting(parent, NavKind::New, came_from, cx);
+        } else if crate::place_names::drive_letter(&here).is_some() && !self.locked {
+            cx.emit(ExplorerEvent::OpenThisPc);
         }
     }
 

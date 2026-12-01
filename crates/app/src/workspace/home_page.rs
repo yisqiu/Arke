@@ -121,6 +121,22 @@ impl Workspace {
         self.open_home_fresh(new_tab, start, window, cx);
     }
 
+    pub(super) fn open_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_pages_here();
+        self.show_this_pc(window, cx);
+        let view = self.active_view().clone();
+        if view.update(cx, |e, _| e.enter_page(arke_core::NavPage::ThisPc, false)) {
+            self.note_navigation(view.entity_id(), cx);
+        }
+    }
+
+    pub(super) fn show_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_home(false, window, cx);
+        if let Some(page) = self.home_here() {
+            page.view.update(cx, HomePage::show_drives);
+        }
+    }
+
     /// Shows Home in a new tab or the active one, whether or not another tab shows it.
     pub(super) fn open_home_fresh(
         &mut self,

@@ -1304,6 +1304,10 @@ impl Workspace {
                 self.on_history_page(source, event, window, cx);
             }
             ExplorerEvent::OpenHome => self.open_home(false, window, cx),
+            ExplorerEvent::OpenThisPc => {
+                self.activate_pane(tab_ix, pane_ix, window, cx);
+                self.open_this_pc(window, cx);
+            }
             ExplorerEvent::Navigated {
                 path,
                 stepped,
@@ -2412,8 +2416,19 @@ impl Workspace {
                 .on_double_click(cx.listener(|_, _: &MouseDownEvent, _, cx| {
                     Self::reset_sidebar_width(cx);
                 }))
-                .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
-                    let base = f32::from(e.position.x) * 100. / theme::scale_pct() as f32;
+                .on_drag(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
+                    let width = if this.sidebar_between_panes() {
+                        // The right edge moves by (1 - ratio) times the sidebar width change.
+                        let ratio = this.tabs[this.active].ratio;
+                        let reserve = this
+                            .shared_preview
+                            .map_or(px(0.), crate::explorer::SharedPreview::reserve);
+                        (e.position.x - (window.viewport_size().width - reserve) * ratio)
+                            / (1. - ratio).max(f32::EPSILON)
+                    } else {
+                        e.position.x
+                    };
+                    let base = f32::from(width) * 100. / theme::scale_pct() as f32;
                     if theme::set_sidebar_base(base) {
                         cx.notify();
                     }
@@ -2431,7 +2446,10 @@ impl Workspace {
             .shared_preview
             .map_or(px(0.), crate::explorer::SharedPreview::reserve);
         let width = window.viewport_size().width - theme::sidebar_width() - reserve;
-        let ratio = (x - theme::sidebar_width()) / width;
+        let ratio = x / width;
+        if width <= px(0.) {
+            return;
+        }
         let min = (pane_min() / width).min(0.5);
         self.tabs[self.active].ratio = ratio.clamp(min, 1. - min);
         cx.notify();
@@ -2642,7 +2660,12 @@ impl Workspace {
 
     /// The title row (search box, window buttons) over the tab's panes. The active pane draws it,
     /// with its own search box; it spans both panes of a split, so splitting doesn't move it.
-    fn render_panes(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_panes(
+        &self,
+        sidebar: Option<AnyElement>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let view = self.active_view().clone();
         let title = self.title_layout.clone();
         let title_row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
@@ -2654,11 +2677,16 @@ impl Workspace {
             .h_full()
             .child(title_row)
             .children(self.tab_strip_under_bar(window, cx))
-            .child(self.render_pane_area(window, cx))
+            .child(self.render_pane_area(sidebar, window, cx))
             .into_any_element()
     }
 
-    fn render_pane_area(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_pane_area(
+        &self,
+        sidebar: Option<AnyElement>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tab = &self.tabs[self.active];
         if !tab.is_split() {
             return div()
@@ -2739,6 +2767,7 @@ impl Workspace {
                     .child(tab.panes[0].view.clone()),
             )
             .child(gutter)
+            .children(sidebar)
             .child(self.render_split_right(tab, window))
             .children(shared)
             .into_any_element()
@@ -2870,6 +2899,20 @@ impl Workspace {
             .size_0()
             .into_any_element(),
         )
+    }
+
+    fn sidebar_between_panes(&self) -> bool {
+        self.tabs[self.active].is_split() && !self.page_shown()
+    }
+
+    fn sidebar_origin(&self) -> gpui::Pixels {
+        if !self.sidebar_between_panes() {
+            return px(0.);
+        }
+        let reserve = self
+            .shared_preview
+            .map_or(px(0.), crate::explorer::SharedPreview::reserve);
+        (self.panes_width_hint() - reserve) * self.tabs[self.active].ratio
     }
 
     /// Content area width (right of the sidebar), from the last painted viewport width.
@@ -3007,31 +3050,31 @@ impl Render for Workspace {
             .when(!theme::sidebar_collapsed(), |d| {
                 d.child(self.render_full_sidebar(window, cx))
             });
+        let mut sidebar = Some(
+            left.children(self.render_sidebar_edge(cx))
+                .into_any_element(),
+        );
+        let page = self
+            .render_settings_page(window, cx)
+            .or_else(|| self.render_recycle_page(window, cx))
+            .or_else(|| self.render_home_page(window, cx))
+            .or_else(|| self.render_whats_new_page(window, cx));
+        let content = page.unwrap_or_else(|| {
+            self.hand_start_clock(start_clock, cx);
+            let middle = if self.sidebar_between_panes() {
+                sidebar.take()
+            } else {
+                None
+            };
+            self.render_panes(middle, window, cx)
+        });
         let body = div()
             .relative()
             .flex()
             .flex_1()
             .min_h_0()
-            .child(left)
-            // Settings and Recycle Bin pages replace the panes; the sidebar stays.
-            .child(match self.render_settings_page(window, cx) {
-                Some(page) => page,
-                None => match self.render_recycle_page(window, cx) {
-                    Some(page) => page,
-                    None => match self.render_home_page(window, cx) {
-                        Some(page) => page,
-                        None => {
-                            if let Some(page) = self.render_whats_new_page(window, cx) {
-                                page
-                            } else {
-                                self.hand_start_clock(start_clock, cx);
-                                self.render_panes(window, cx)
-                            }
-                        }
-                    },
-                },
-            })
-            .children(self.render_sidebar_edge(cx));
+            .children(sidebar)
+            .child(content);
         // A transition drawn in the sidebar (rows dropping in) is still playing.
         if self.sidebar_ui.frame_wanted.take() {
             window.request_animation_frame();
@@ -3176,7 +3219,7 @@ impl Render for Workspace {
                         .occlude()
                         .absolute()
                         .top(theme::h_bar() * 2. + theme::s_4())
-                        .left(theme::sidebar_width() + theme::s_8())
+                        .left(if self.sidebar_between_panes() { theme::s_8() } else { theme::sidebar_width() + theme::s_8() })
                         .w(theme::sidebar_full_width() - theme::s_16())
                         .rounded(theme::r_8())
                         .bg(theme::overlay())

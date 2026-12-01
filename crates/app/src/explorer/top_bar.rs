@@ -377,10 +377,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let can_up = self
-            .display_path()
-            .and_then(arke_core::path::parent)
-            .is_some();
+        let can_up = self.can_go_up();
         // How the row fits (#388, #474, #528), decided once: the path bar collapses levels only
         // when the row says so.
         let selecting = !self.search.mode && !self.selection.is_empty();

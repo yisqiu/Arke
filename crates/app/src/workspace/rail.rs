@@ -363,6 +363,12 @@ impl Workspace {
             // Back and forward, which the full sidebar has in its title row.
             .child(self.rail_nav(cx))
             .when(!home_hidden, |d| d.child(Self::rail_home(home_open, cx)))
+            .child(
+                rail_button("rail-this-pc", icon(Icon::Drive, false), &t!("sidebar.this_pc"), false)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.open_this_pc(window, cx);
+                    })),
+            )
             // Places and tabs each scroll on their own when the window is short, like the full
             // sidebar.
             .child(super::sidebar::scrolling(
@@ -815,7 +821,9 @@ impl Workspace {
             return;
         }
         // A favorite being dragged out of it to be removed: it stays until the drag ends.
-        let outside = e.position.x > theme::sidebar_full_width() && !self.tab_drag.pin_dragging;
+        let offset = e.position.x - self.sidebar_origin();
+        let outside = (offset < gpui::px(0.) || offset > theme::sidebar_full_width())
+            && !self.tab_drag.pin_dragging;
         if !outside {
             // Cancels a pending close.
             self.peek.bump();
