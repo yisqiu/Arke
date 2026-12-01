@@ -1821,12 +1821,7 @@ impl Workspace {
                     }
                 }),
             ),
-            card(
-                Icon::Terminal,
-                t!("settings.mcp"),
-                Some(t!("settings.mcp_desc")),
-                switch("mcp", s.mcp_enabled, |st| st.mcp_enabled = !st.mcp_enabled),
-            ),
+            mcp_card(s.mcp_enabled),
             card(
                 Icon::Folder,
                 t!("settings.takeover"),
@@ -4282,6 +4277,45 @@ fn search_history_card(s: &Settings, cx: &mut App) -> AnyElement {
                 st.search_history = !st.search_history;
             }))
             .into_any_element(),
+    )
+}
+
+fn mcp_card(enabled: bool) -> AnyElement {
+    let toggle = switch("mcp", enabled, |settings| {
+        settings.mcp_enabled = !settings.mcp_enabled
+    });
+    let Ok(exe) = std::env::current_exe() else {
+        return card(
+            Icon::Terminal,
+            t!("settings.mcp"),
+            Some(t!("settings.mcp_desc")),
+            toggle,
+        );
+    };
+    // PowerShell single-quoted strings escape apostrophes by doubling them.
+    let command = format!(
+        "codex mcp add arke -- '{}' --mcp",
+        exe.to_string_lossy().replace('\'', "''")
+    );
+    let description = Cow::Owned(format!("{}\n{}", t!("settings.mcp_desc"), command));
+    let controls = div()
+        .flex()
+        .items_center()
+        .gap(theme::s_12())
+        .child(text_button(
+            "copy-mcp-command",
+            t!("settings.mcp_copy"),
+            move |_, _, cx| {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()));
+            },
+        ))
+        .child(toggle)
+        .into_any_element();
+    card(
+        Icon::Terminal,
+        t!("settings.mcp"),
+        Some(description),
+        controls,
     )
 }
 

@@ -3500,6 +3500,14 @@ settings.mcp:
   es: "Permitir el control por IA mediante MCP"
   pt-BR: "Permitir controle por IA via MCP"
   ja: "MCP 経由の AI 操作を許可"
+settings.mcp_copy:
+  en: "Copy command"
+  zh-CN: "复制命令"
+  zh-TW: "複製命令"
+  de: "Befehl kopieren"
+  es: "Copiar comando"
+  pt-BR: "Copiar comando"
+  ja: "コマンドをコピー"
 settings.mcp_desc:
   en: "Connect a trusted local client with arke.exe --mcp. It can operate windows and files. Turn off to revoke access."
   zh-CN: "让受信任的本机客户端通过 arke.exe --mcp 操作窗口和文件。关闭后立即撤销访问。"
