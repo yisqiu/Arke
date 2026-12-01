@@ -22,7 +22,7 @@ struct Endpoint {
 fn folder() -> Result<PathBuf, String> {
     std::env::var_os("LOCALAPPDATA")
         .map(|p| PathBuf::from(p).join("Arke/mcp"))
-        .ok_or("LOCALAPPDATA is unavailable".into())
+        .ok_or_else(|| "LOCALAPPDATA is unavailable".into())
 }
 fn message(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -85,7 +85,7 @@ pub(super) fn call(name: &str, args: &Value) -> Reply {
             continue;
         }
         if exchange(&ep, "ping", &Value::Null).is_ok() {
-            live.push(ep)
+            live.push(ep);
         }
     }
     if name == "arke_instances" {
@@ -138,12 +138,12 @@ pub(super) fn start(cx: &mut App) -> Result<Server, String> {
     fs::rename(tmp, &file).map_err(message)?;
     let on = Arc::new(AtomicBool::new(true));
     let server = Server {
-        on: on.clone(),
+        on: Arc::clone(&on),
         file,
         addr: SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
     };
     let (tx, rx) = flume::bounded::<Job>(16);
-    let running = on.clone();
+    let running = Arc::clone(&on);
     std::thread::Builder::new()
         .name("arke-mcp-local".into())
         .spawn(move || {

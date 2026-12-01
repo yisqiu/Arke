@@ -4,7 +4,7 @@ mod ui;
 use crate::settings::SettingsStore;
 use gpui::{App, Entity};
 use serde_json::{Value, json};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 
 pub(crate) fn follow(store: &Entity<SettingsStore>, cx: &mut App) {
     let mut server = None;
@@ -202,7 +202,6 @@ pub(crate) fn stdio() -> std::process::ExitCode {
     let mut phase = 0;
     loop {
         let mut line = Vec::new();
-        use std::io::Read;
         match (&mut input).take(512 * 1024).read_until(b'\n', &mut line) {
             Ok(0) => break,
             Ok(_) if line.len() < 512 * 1024 => {}

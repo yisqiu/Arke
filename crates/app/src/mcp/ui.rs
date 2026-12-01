@@ -23,11 +23,11 @@ fn target(a: &Value, cx: &App) -> Result<AnyWindowHandle, String> {
             .windows()
             .into_iter()
             .find(|w| Some(w.window_id().as_u64()) == n.as_u64())
-            .ok_or("Window has closed or id is invalid".into());
+            .ok_or_else(|| "Window has closed or id is invalid".into());
     }
     crate::last_window(cx)
         .map(Into::into)
-        .ok_or("Open an Arke workspace first".into())
+        .ok_or_else(|| "Open an Arke workspace first".into())
 }
 pub(super) fn handle(name: &str, a: &Value, cx: &mut App) -> Reply {
     if name == "arke_commands" {
@@ -50,7 +50,7 @@ pub(super) fn handle(name: &str, a: &Value, cx: &mut App) -> Reply {
             })
         });
             if let Ok(info) = info {
-                wins.push(info)
+                wins.push(info);
             }
         }
         return Ok(
@@ -121,7 +121,7 @@ fn workspace_action(
             if args["scope"] == "subfolders" {
                 ws.drop_shown_page();
                 view.update(cx, |explorer, cx| {
-                    explorer.mcp_search_folder(query, window, cx)
+                    explorer.mcp_search_folder(query, window, cx);
                 });
                 cx.notify();
             } else {
@@ -234,7 +234,7 @@ fn favorites(args: &Value, places: &[crate::shell::Place], cx: &mut App) -> Repl
                 _ => {}
             },
             cx,
-        )
+        );
     });
     Ok(json!({"action":action,"path":path}))
 }
@@ -333,7 +333,7 @@ fn pointer(a: &Value, w: &mut Window, cx: &mut App) -> Reply {
                     )),
                     modifiers,
                     touch_phase: gpui::TouchPhase::Moved,
-                    source: Default::default(),
+                    source: gpui::ScrollSource::default(),
                 }),
                 cx,
             );
