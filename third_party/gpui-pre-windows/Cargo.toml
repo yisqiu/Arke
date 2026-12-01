@@ -35,6 +35,7 @@ zed-version = "0.1.0"
 zed-rev = "f816e1f9263e3a8ef63c4baaa02e1441ce1c6038"
 
 [features]
+mcp-snapshot = ["gpui/mcp-snapshot"]
 default = ["gpui/default"]
 screen-capture = [
     "gpui/screen-capture",

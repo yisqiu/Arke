@@ -3492,6 +3492,22 @@ settings.keep_running_desc:
   es: Abre más rápido la próxima vez
   pt-BR: Abre mais rápido na próxima vez
   ja: 次回の起動が速くなります
+settings.mcp:
+  en: "Allow AI control via MCP"
+  zh-CN: "允许 AI 通过 MCP 操作 Arke"
+  zh-TW: "允許 AI 透過 MCP 操作 Arke"
+  de: "KI-Steuerung über MCP erlauben"
+  es: "Permitir el control por IA mediante MCP"
+  pt-BR: "Permitir controle por IA via MCP"
+  ja: "MCP 経由の AI 操作を許可"
+settings.mcp_desc:
+  en: "Connect a trusted local client with arke.exe --mcp. It can operate windows and files. Turn off to revoke access."
+  zh-CN: "让受信任的本机客户端通过 arke.exe --mcp 操作窗口和文件。关闭后立即撤销访问。"
+  zh-TW: "讓信任的本機用戶端透過 arke.exe --mcp 操作視窗和檔案。關閉後立即撤銷存取。"
+  de: "Ein lokaler Client kann mit arke.exe --mcp Fenster und Dateien bedienen. Ausschalten beendet den Zugriff."
+  es: "Un cliente local de confianza puede controlar ventanas y archivos con arke.exe --mcp. Desactivar revoca el acceso."
+  pt-BR: "Um cliente local confiável pode controlar janelas e arquivos com arke.exe --mcp. Desative para revogar o acesso."
+  ja: "信頼するローカルクライアントから arke.exe --mcp でウィンドウとファイルを操作できます。オフにするとアクセスを取り消します。"
 settings.takeover:
   en: "Open folders in Arke"
   zh-TW: "用 Arke 開啟資料夾"

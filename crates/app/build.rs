@@ -92,7 +92,7 @@ const DELAY_LOADED: &[&str] = &[
     "cldapi.dll",
     "crypt32.dll",
     "secur32.dll",
-    "ws2_32.dll",
+    // The stdio MCP broker uses Winsock before GUI initialization. Import it at startup.
     "comctl32.dll",
     "propsys.dll",
     "psapi.dll",

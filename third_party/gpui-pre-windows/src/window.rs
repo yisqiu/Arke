@@ -1172,7 +1172,7 @@ impl PlatformWindow for WindowsWindow {
         self.state.frames.wake();
     }
 
-    #[cfg(feature = "test-support")]
+    #[cfg(any(feature = "mcp-snapshot", feature = "test-support"))]
     fn render_to_image(&self, scene: &Scene) -> anyhow::Result<image::RgbaImage> {
         self.state
             .renderer

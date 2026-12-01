@@ -24,7 +24,9 @@ arke-notes.workspace = true
 arke-platform.workspace = true
 arke-remote.workspace = true
 arke-ui.workspace = true
-gpui.workspace = true
+gpui = { workspace = true, features = ["mcp-snapshot"] }
+base64.workspace = true
+getrandom = "0.4"
 gpui_platform.workspace = true
 flume.workspace = true
 log.workspace = true
@@ -46,7 +48,7 @@ thiserror.workspace = true
 # these failing to build (#57).
 [target.'cfg(windows)'.dependencies]
 arke-indexd.workspace = true
-gpui_windows.workspace = true
+gpui_windows = { workspace = true, features = ["mcp-snapshot"] }
 windows-core.workspace = true
 
 [target.'cfg(windows)'.dependencies.windows]
@@ -83,6 +85,7 @@ features = [
     "Win32_System_Variant",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
+    "Win32_UI_Accessibility",
     "Win32_UI_WindowsAndMessaging",
 ]
 

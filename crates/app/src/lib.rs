@@ -8,6 +8,7 @@
 //!                                           memory (see `bench_index.rs`)
 //!   arke [folder] --bench list [--bench-out file]   list and sort 100,000 items headless
 //!                                           (see `bench_list.rs`)
+//!   arke --mcp                   serve the local MCP protocol over standard input and output
 //!   arke --no-resident [path]   don't use or become the resident process
 //!   arke --quit                 quit the resident process
 //!   arke --api <json>           an integration API request; prints the JSON reply (see `api.rs`
@@ -69,6 +70,7 @@ mod instance;
 #[cfg(windows)]
 mod legacy_tools;
 mod localized;
+mod mcp;
 mod media;
 mod media_budget;
 mod menu_order;
@@ -313,6 +315,9 @@ const INDEXD_ARG: &str = "--indexd";
 pub fn run() -> std::process::ExitCode {
     text_input::set_edit_labels(edit_label);
     let args = text_args();
+    if args.get(1).is_some_and(|arg| arg == "--mcp") {
+        return mcp::stdio();
+    }
     #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some(INDEXD_ARG) {
         return arke_indexd::cli::run(args[2..].to_vec(), Some(INDEXD_ARG));
@@ -625,6 +630,7 @@ fn app_main(mut args: Args) {
         };
         // The integration API (`api.rs`): `WM_COPYDATA` to any window, and the resident pipe.
         let api_queue = start_api(cx, &services);
+        mcp::follow(&store, cx);
         if bench.is_none() {
             follow_drive_removals(cx, Arc::clone(&services.remotes));
         }

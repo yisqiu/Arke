@@ -645,6 +645,8 @@ pub(crate) struct Settings {
     /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
     /// Only while Arke runs in the background; needs `keep_running`.
     pub(crate) open_folders_in_arke: bool,
+    /// Allow local MCP clients to control this application.
+    pub(crate) mcp_enabled: bool,
     /// With `open_folders_in_arke`, Win+E and File Explorer started from the taskbar or Start
     /// (the same verb) open Arke too. Off: File Explorer started on purpose stays File Explorer.
     pub(crate) win_e_opens_arke: bool,
@@ -863,6 +865,7 @@ impl Default for Settings {
             default_view: ViewMode::default(),
             remember_folder_views: true,
             keep_running: true,
+            mcp_enabled: false,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
             single_window: true,

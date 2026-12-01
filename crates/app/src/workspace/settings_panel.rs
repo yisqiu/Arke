@@ -1822,6 +1822,12 @@ impl Workspace {
                 }),
             ),
             card(
+                Icon::Terminal,
+                t!("settings.mcp"),
+                Some(t!("settings.mcp_desc")),
+                switch("mcp", s.mcp_enabled, |st| st.mcp_enabled = !st.mcp_enabled),
+            ),
+            card(
                 Icon::Folder,
                 t!("settings.takeover"),
                 Some(t!("settings.takeover_desc")),
@@ -1979,7 +1985,7 @@ impl Workspace {
             ],
         );
         search::page(STARTUP);
-        let startup = regroup(startup, &[(None, &[3, 4, 5, 6, 7, 0, 1, 2])]);
+        let startup = regroup(startup, &[(None, &[3, 4, 5, 6, 7, 8, 0, 1, 2])]);
         search::page(ABOUT);
         let about = vec![about_header(), group(None, about)];
         search::page(CONTEXT_MENU);

@@ -282,6 +282,16 @@ impl Explorer {
         self.write_query(text, None, true, window, cx);
     }
 
+    pub(crate) fn mcp_search_folder(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_scope(crate::explorer::scope::Scope::Subfolders, cx);
+        self.write_query(text, None, true, window, cx);
+    }
+
     /// Focus stays in the panel when it has it (keyboard use); `focus_box` moves it to the box
     /// with the caret at `caret` (default: the end), for terms that need typing.
     fn write_query(

@@ -262,7 +262,7 @@ impl Workspace {
     }
 
     /// Closes the page the active tab shows, keeping the tab.
-    pub(super) fn drop_shown_page(&mut self) {
+    pub(crate) fn drop_shown_page(&mut self) {
         let _ = self.take_shown_page();
     }
 

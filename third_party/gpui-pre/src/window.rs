@@ -3088,7 +3088,7 @@ impl Window {
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(feature = "mcp-snapshot", feature = "test-support", test))]
     pub fn render_to_image(&self) -> anyhow::Result<image::RgbaImage> {
         self.platform_window
             .render_to_image(&self.rendered_frame.scene)
@@ -5793,6 +5793,15 @@ impl Window {
                 .unwrap_or(CursorStyle::Arrow);
             cx.platform.set_cursor_style(style);
         }
+    }
+
+    /// Insert text into the focused input using the platform text-input handler.
+    #[cfg(feature = "mcp-snapshot")]
+    pub fn mcp_insert_text(&mut self, text: &str, cx: &mut App) -> bool {
+        let Some(mut handler) = self.platform_window.take_input_handler() else { return false };
+        handler.dispatch_input(text, self, cx);
+        self.platform_window.set_input_handler(handler);
+        true
     }
 
     /// Dispatch a given keystroke as though the user had typed it.
