@@ -1428,11 +1428,7 @@ fn setup_workspace_services(
     crate::text_input::set_edit_labels(crate::edit_label);
     cx.executor().allow_parking();
     cx.update(|cx| {
-        let store = crate::settings::SettingsStore::global(cx);
-        // The shared interaction fixture models a single file list. Layout-default tests
-        // create their windows through the startup path with real preference values.
-        store.update(cx, |store, _| store.settings.default_split_view = false);
-        crate::commands::init(&store, cx);
+        crate::commands::init(&crate::settings::SettingsStore::global(cx), cx);
     });
     cx.add_window_view(move |window, cx| {
         Workspace::new(

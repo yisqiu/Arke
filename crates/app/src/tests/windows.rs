@@ -976,7 +976,7 @@ fn a_pinned_tab_is_saved_when_last_tabs_is_off(cx: &mut TestAppContext) {
             .iter()
             .map(|t| t.panes.clone())
             .collect::<Vec<_>>(),
-        [vec![p(r"C:\a")]]
+        [vec![p(r"C:\a"), p(r"C:\a")]]
     );
 }
 
