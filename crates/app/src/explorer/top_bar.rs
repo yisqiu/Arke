@@ -236,7 +236,12 @@ impl Explorer {
     ) -> AnyElement {
         let state = self.search_box_state(window, cx);
         let content = self.search_content_width(window, cx);
-        let width = self.search_box_width(state, content, title, window);
+        let compact = matches!(state, SearchBox::Idle { .. });
+        let width = if compact {
+            theme::h_ctl()
+        } else {
+            self.search_box_width(state, content, title, window)
+        };
         self.sync_search_placeholder(width, window, cx);
         // Centered on the row, kept between the buttons on either side.
         let row = title.row.get();
@@ -261,7 +266,20 @@ impl Explorer {
                     Some(lead) => Self::title_drag("search-lead", cx).w(lead),
                     None => Self::title_drag("search-lead", cx).flex_1(),
                 })
-                .child(self.render_search(state, width, window, cx))
+                .child(if compact {
+                    super::ghost_button(
+                        "title-search-button",
+                        Icon::Search,
+                        true,
+                        t!("settings.search"),
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.focus_filter_input(window, cx);
+                        }),
+                    )
+                    .into_any_element()
+                } else {
+                    self.render_search(state, width, window, cx)
+                })
                 .child(Self::title_drag("search-trail", cx).flex_1())
                 .into_any_element(),
         );

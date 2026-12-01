@@ -643,6 +643,7 @@ impl Explorer {
         groups: &Groups,
         range: std::ops::Range<usize>,
         focused: bool,
+        window: &gpui::Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut out = Vec::with_capacity(range.len());
@@ -653,7 +654,7 @@ impl Explorer {
                     run = Some(match run {
                         Some(r) if r.end == *ix => r.start..ix + 1,
                         Some(r) => {
-                            out.extend(self.render_rows(r, focused, &[], cx));
+                            out.extend(self.render_rows(r, focused, &[], window, cx));
                             *ix..ix + 1
                         }
                         None => *ix..ix + 1,
@@ -667,7 +668,7 @@ impl Explorer {
                     collapsed,
                 }) => {
                     if let Some(r) = run.take() {
-                        out.extend(self.render_rows(r, focused, &[], cx));
+                        out.extend(self.render_rows(r, focused, &[], window, cx));
                     }
                     let (start, count, span) = (*start, *count, *span);
                     out.push(self.group_header(
@@ -683,7 +684,7 @@ impl Explorer {
             }
         }
         if let Some(r) = run {
-            out.extend(self.render_rows(r, focused, &[], cx));
+            out.extend(self.render_rows(r, focused, &[], window, cx));
         }
         out
     }

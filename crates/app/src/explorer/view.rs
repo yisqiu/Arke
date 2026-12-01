@@ -990,6 +990,23 @@ impl Explorer {
         })
     }
 
+    fn compact_selection(&self, cx: &mut App) -> bool {
+        (self.view_mode == ViewMode::Details || self.search.mode)
+            && !crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .details_full_row
+    }
+
+    fn selection_name_width(&self, lead: Pixels, name: &str, window: &Window) -> Pixels {
+        let width = lead
+            + super::details::text_width(window, name, theme::fs_14(), gpui::FontWeight::NORMAL)
+            + theme::s_4();
+        self.measured
+            .cols
+            .map_or(width, |cols| width.min(cols.name))
+    }
+
     fn row_shell(
         &self,
         ix: usize,
@@ -997,13 +1014,9 @@ impl Explorer {
         is_cursor: bool,
         focused: bool,
         name: AnyElement,
+        highlight_width: Option<Pixels>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        let name_only = (self.view_mode == ViewMode::Details || self.search.mode)
-            && !crate::settings::SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .details_full_row;
         let width = self.measured.cols.map(|c| c.row);
         let drop_dir = self.drop_dir(ix);
         let group = Self::check_group(ix);
@@ -1018,12 +1031,15 @@ impl Explorer {
             is_cursor,
             focused,
             drop_ok.as_ref().map(Rc::clone),
-        );
+        )
+        .when_some(highlight_width, |wash, width| {
+            wash.right(gpui::Length::Auto).w(width)
+        });
         let interaction = Self::item_events(ix, drop_dir, drop_ok, cx)
             .group(group)
             .relative()
             .child(wash);
-        let (row, name) = if name_only {
+        let (row, name) = if highlight_width.is_some() {
             let name = interaction
                 .h_full()
                 .flex()
@@ -1236,6 +1252,7 @@ impl Explorer {
         range: Range<usize>,
         focused: bool,
         tips: &[bool],
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let started = Instant::now();
@@ -1257,6 +1274,7 @@ impl Explorer {
             .as_ref()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let columns = self.columns_active();
+        let compact_selection = self.compact_selection(cx);
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
@@ -1290,7 +1308,21 @@ impl Explorer {
                         cx,
                     ))
                     .into_any_element();
-                self.row_shell(ix, is_selected, is_cursor, focused, name, cx)
+                let highlight_width = compact_selection.then(|| {
+                    let checkbox = if self.display.show_checkboxes {
+                        layout::col_gap() + theme::s_16()
+                    } else {
+                        px(0.)
+                    };
+                    let indent = if self.tree_active() {
+                        theme::tree_indent() * f32::from(self.tree_row(ix).depth)
+                    } else {
+                        px(0.)
+                    };
+                    let lead = checkbox + indent + self.name_lead_width() + layout::col_gap();
+                    self.selection_name_width(lead, &self.shown_name_of(entry), window)
+                });
+                self.row_shell(ix, is_selected, is_cursor, focused, name, highlight_width, cx)
                     .when(tips.get(k).copied().unwrap_or(false), |d| {
                         d.tooltip(tooltip(SharedString::from(&*entry.name)))
                     })
@@ -1578,10 +1610,10 @@ impl Explorer {
             cx.processor(
                 move |this, range: Range<usize>, window, cx| {
                     if let Some(groups) = this.groups() {
-                        return this.render_grouped_rows(&groups, range, focused, cx);
+                        return this.render_grouped_rows(&groups, range, focused, window, cx);
                     }
                     let tips = this.column_name_tips(range.clone(), window);
-                    this.render_rows(range, focused, &tips, cx)
+                    this.render_rows(range, focused, &tips, window, cx)
                 },
             ),
         )
@@ -1796,6 +1828,7 @@ impl Explorer {
         &mut self,
         range: Range<usize>,
         focused: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(results) = self.search.results.clone() else {
@@ -1825,6 +1858,7 @@ impl Explorer {
                             base.as_deref(),
                             &shell,
                             focused,
+                            window,
                             cx,
                         ));
                     }
@@ -1843,6 +1877,7 @@ impl Explorer {
         base: Option<&Path>,
         shell: &Arc<dyn crate::shell::Shell>,
         focused: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let entry = &hit.entry;
@@ -1892,33 +1927,44 @@ impl Explorer {
                     })),
             )
             .into_any_element();
-        self.row_shell(ix, is_selected, is_cursor, focused, name, cx)
-            .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                let modified = entry.modified.map(|t| shell.format_time(t));
-                let content = hit
-                    .snippet
-                    .as_deref()
-                    .map(|line| t!("search.content_match", line = line).into_owned());
-                crate::a11y::item_label(
-                    &entry.name,
-                    &[
-                        content.as_deref().unwrap_or_default(),
-                        location.as_str(),
-                        modified.as_deref().unwrap_or_default(),
-                    ],
-                )
-            })
-            .child(Self::location_cell(ix, &hit.rel, location, cx))
-            .child(
-                div()
-                    .w(crate::prefs::modified_width())
-                    .flex_none()
-                    .text_size(theme::fs_12())
-                    .text_color(theme::text_muted())
-                    .child(self.date_text(entry.modified, true)),
+        let highlight_width = self.compact_selection(cx).then(|| {
+            self.selection_name_width(theme::icon() + layout::col_gap(), &entry.name, window)
+        });
+        self.row_shell(
+            ix,
+            is_selected,
+            is_cursor,
+            focused,
+            name,
+            highlight_width,
+            cx,
+        )
+        .a11y_item(ix, is_selected, cursor == Some(ix), || {
+            let modified = entry.modified.map(|t| shell.format_time(t));
+            let content = hit
+                .snippet
+                .as_deref()
+                .map(|line| t!("search.content_match", line = line).into_owned());
+            crate::a11y::item_label(
+                &entry.name,
+                &[
+                    content.as_deref().unwrap_or_default(),
+                    location.as_str(),
+                    modified.as_deref().unwrap_or_default(),
+                ],
             )
-            .child(size_cell(entry, super::sizes::FolderSize::Unknown))
-            .into_any_element()
+        })
+        .child(Self::location_cell(ix, &hit.rel, location, cx))
+        .child(
+            div()
+                .w(crate::prefs::modified_width())
+                .flex_none()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted())
+                .child(self.date_text(entry.modified, true)),
+        )
+        .child(size_cell(entry, super::sizes::FolderSize::Unknown))
+        .into_any_element()
     }
 
     /// A search hit's Location. A double-click on it opens the folder with the hit selected
@@ -1977,8 +2023,8 @@ impl Explorer {
                     let list = uniform_list(
                         "search-results",
                         self.search_row_count(),
-                        cx.processor(move |this, range: Range<usize>, _window, cx| {
-                            this.render_search_rows(range, focused, cx)
+                        cx.processor(move |this, range: Range<usize>, window, cx| {
+                            this.render_search_rows(range, focused, window, cx)
                         }),
                     )
                     .track_scroll(&self.search.scroll)
