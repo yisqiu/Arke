@@ -594,6 +594,8 @@ pub(crate) struct Settings {
     pub(crate) sidebar_collapsed: bool,
     /// Stable shortcut IDs, in the order shown in the sidebar.
     pub(crate) sidebar_shortcuts: Vec<String>,
+    /// Show the search launcher in the title bar as well as in the sidebar.
+    pub(crate) show_title_search_button: bool,
     /// The collapsed sidebar opens over the content while the pointer rests on it (#122).
     pub(crate) sidebar_peek: bool,
     /// This PC's tree opens down to the current folder and scrolls to it (#241); off, the tree
@@ -849,6 +851,7 @@ impl Default for Settings {
             dark_shade: DarkShade::default(),
             sidebar_collapsed: false,
             sidebar_shortcuts: Vec::new(),
+            show_title_search_button: false,
             sidebar_peek: false,
             sidebar_follow: false,
             collapsed_sections: Vec::new(),

@@ -4432,14 +4432,24 @@ fn search_page(s: &Settings, cx: &mut Context<Workspace>) -> Vec<AnyElement> {
     let on = s.global_search;
     let main = group(
         None,
-        vec![card(
-            Icon::Search,
-            t!("settings.global_search"),
-            Some(t!("settings.global_search_desc")),
-            switch("global-search", on, |st| {
-                st.global_search = !st.global_search;
-            }),
-        )],
+        vec![
+            card(
+                Icon::Search,
+                t!("settings.title_search_button"),
+                None,
+                switch("title-search-button", s.show_title_search_button, |st| {
+                    st.show_title_search_button = !st.show_title_search_button;
+                }),
+            ),
+            card(
+                Icon::Search,
+                t!("settings.global_search"),
+                Some(t!("settings.global_search_desc")),
+                switch("global-search", on, |st| {
+                    st.global_search = !st.global_search;
+                }),
+            ),
+        ],
     );
     let index = group(
         Some(t!("settings.search_index")),

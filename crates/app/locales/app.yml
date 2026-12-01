@@ -3108,6 +3108,14 @@ settings.start_last:
   es: Última ubicación
   pt-BR: Último local
   ja: 前回の場所
+settings.title_search_button:
+  en: Show search button in the title bar
+  zh-CN: 在顶栏显示搜索按钮
+  zh-TW: 在頂端列顯示搜尋按鈕
+  de: Suchschaltfläche in der Titelleiste anzeigen
+  es: Mostrar el botón de búsqueda en la barra de título
+  pt-BR: Mostrar botão de pesquisa na barra de título
+  ja: タイトルバーに検索ボタンを表示する
 settings.search:
   en: Search
   zh-TW: 搜尋

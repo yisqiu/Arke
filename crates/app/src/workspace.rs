@@ -2668,8 +2668,12 @@ impl Workspace {
     ) -> AnyElement {
         let view = self.active_view().clone();
         let title = self.title_layout.clone();
+        let show_search_button = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .show_title_search_button;
         let title_row = view.update(cx, |e, cx| {
-            e.render_title_row(&title, self.sidebar_between_panes(), window, cx)
+            e.render_title_row(&title, show_search_button, window, cx)
         });
         div()
             .flex()
@@ -3304,15 +3308,13 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(self.render_brand_row(cx))
-            .when(self.sidebar_between_panes(), |body| {
-                body.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .justify_center()
-                        .children(self.rail_shortcuts(cx)),
-                )
-            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .children(self.rail_shortcuts(cx)),
+            )
             .children(self.render_home_button(cx))
             .child(self.render_sidebar(cx))
             .child(self.render_sidebar_footer(cx));

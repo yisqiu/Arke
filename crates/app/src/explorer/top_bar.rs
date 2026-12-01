@@ -231,14 +231,14 @@ impl Explorer {
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
-        search_in_sidebar: bool,
+        show_search_button: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let state = self.search_box_state(window, cx);
         let content = self.search_content_width(window, cx);
         let compact = matches!(state, SearchBox::Idle { .. });
-        let width = if compact && search_in_sidebar {
+        let width = if compact && !show_search_button {
             px(0.)
         } else if compact {
             theme::h_ctl()
@@ -269,7 +269,7 @@ impl Explorer {
                     Some(lead) => Self::title_drag("search-lead", cx).w(lead),
                     None => Self::title_drag("search-lead", cx).flex_1(),
                 })
-                .children(if compact && search_in_sidebar {
+                .children(if compact && !show_search_button {
                     None
                 } else if compact {
                     Some(
