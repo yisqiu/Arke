@@ -3683,3 +3683,41 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         assert_eq!(saved, [true, true, false]);
     });
 }
+
+#[gpui::test]
+fn right_click_on_top_tabs_closes_the_clicked_tab(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton};
+    let (ws, cx) = setup_workspace(cx, folders(&[r"C:\a", r"C:\b", r"C:\c"]), r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    open_tabs(&ws, cx, &[r"C:\b", r"C:\c"]);
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    for expected in [2, 1] {
+        let target = cx.debug_bounds("tab-0").expect("top tab").center();
+        cx.simulate_mouse_down(target, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(target, MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(tab_count(&ws, cx), expected);
+        let active = ws.update(cx, |ws, _| ws.active_view().clone());
+        assert_eq!(at(&active, cx), Some(p(r"C:\c")));
+    }
+    let target = cx.debug_bounds("tab-0").expect("remaining tab").center();
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::none()
+    };
+    cx.simulate_mouse_down(target, MouseButton::Right, shift);
+    cx.simulate_mouse_up(target, MouseButton::Right, shift);
+    cx.run_until_parked();
+    assert_eq!(tab_count(&ws, cx), 1);
+    assert!(ws.update(cx, |ws, _| ws.menu_row_for_test(0)).is_some());
+}

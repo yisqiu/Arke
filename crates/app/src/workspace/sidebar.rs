@@ -4907,7 +4907,12 @@ impl Workspace {
             )
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    if horizontal && !e.modifiers.shift {
+                        cx.stop_propagation();
+                        this.close_tab(ix, window, cx);
+                        return;
+                    }
                     let items = this.tab_menu(ix, cx);
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
