@@ -532,6 +532,9 @@ pub(crate) struct Settings {
     /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
     /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
     pub(crate) favorites: Option<Vec<PathBuf>>,
+    /// Files shown on the bottom favorites bar, in the order they were added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) favorite_files: Vec<PathBuf>,
     /// Folders pinned to Quick Access in File Explorer as of the last sync into the favorites
     /// (#45). `None` until the first sync. Kept so a folder removed from the favorites here is not
     /// added back while it stays pinned in Windows.
@@ -807,6 +810,7 @@ impl Default for Settings {
         Self {
             pinned: Vec::new(),
             favorites: None,
+            favorite_files: Vec::new(),
             quick_access_seen: None,
             recycle_pinned: true,
             recent: Vec::new(),
@@ -1008,6 +1012,27 @@ impl Settings {
     /// Whether the folder is pinned, on the tiles or in the list.
     pub(crate) fn is_pinned(&self, path: &Path, places: &[crate::shell::Place]) -> bool {
         self.pinned.iter().any(|p| p == path) || self.tiles(places).iter().any(|p| p == path)
+    }
+
+    /// Adds a file once, using the same Windows path comparison as its display alias.
+    pub(crate) fn add_favorite_file(&mut self, path: &Path) -> bool {
+        let key = crate::place_names::key(path);
+        if self
+            .favorite_files
+            .iter()
+            .any(|p| crate::place_names::key(p) == key)
+        {
+            return false;
+        }
+        self.favorite_files.push(path.to_owned());
+        true
+    }
+
+    pub(crate) fn remove_favorite_file(&mut self, path: &Path) {
+        let key = crate::place_names::key(path);
+        self.favorite_files
+            .retain(|p| crate::place_names::key(p) != key);
+        self.favorite_names.remove(&key);
     }
 
     /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
@@ -1710,6 +1735,30 @@ pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn favorite_files_preserve_order_and_aliases_across_restarts() {
+        let mut old: Settings = serde_json::from_str("{}").unwrap();
+        let first = Path::new(r"C:\Work\Report.txt");
+        let second = Path::new(r"C:\Work\Budget.csv");
+        assert!(old.favorite_files.is_empty());
+        assert!(old.add_favorite_file(first));
+        assert!(old.add_favorite_file(second));
+        assert!(!old.add_favorite_file(Path::new(r"c:\work\REPORT.TXT")));
+        let key = crate::place_names::key(first);
+        old.favorite_names
+            .insert(key.clone(), "Quarterly report".into());
+        let mut restored: Settings =
+            serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(
+            restored.favorite_files,
+            [first.to_owned(), second.to_owned()]
+        );
+        assert_eq!(restored.favorite_names[&key], "Quarterly report");
+        restored.remove_favorite_file(Path::new(r"C:\WORK\report.txt"));
+        assert_eq!(restored.favorite_files, [second.to_owned()]);
+        assert!(!restored.favorite_names.contains_key(&key));
+    }
+
     use super::*;
 
     /// Global search network locations: user-added plus, when auto is on, network drives and recent shares,

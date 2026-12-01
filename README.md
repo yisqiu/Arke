@@ -89,6 +89,7 @@ Arke was featured in [Ruan Yifeng's tech weekly #420](https://www.ruanyifeng.com
   filter.
 - Drag a tab out to give it a window of its own, or drop files on a tab to copy or move them into
   its folder.
+- The favorites bar at the bottom of each window wraps to multiple rows. Use **+** to add files or folders. Right-click an entry to change its display name or remove it.
 - Favorites at the top of the sidebar and on Home, as tiles and a list: add a folder or a tab from
   its menu, or drag it there. Drag them to reorder (the others make room, like app icons on a
   phone) or out to remove them, and rename them without renaming the folder. Folders pinned to
