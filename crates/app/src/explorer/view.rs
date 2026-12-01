@@ -996,17 +996,17 @@ impl Explorer {
         is_selected: bool,
         is_cursor: bool,
         focused: bool,
+        name: AnyElement,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        let drop_dir = self.drop_dir(ix);
-        let height = self.row_height();
-        // Details rows end with their last column, like the header above (the list is blank past
-        // it); the column view's rows span the list.
+        let name_only = (self.view_mode == ViewMode::Details || self.search.mode)
+            && !crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .details_full_row;
         let width = self.measured.cols.map(|c| c.row);
+        let drop_dir = self.drop_dir(ix);
         let group = Self::check_group(ix);
-        // The row's answer to the drag over it, for its highlight (drawn as a drop target only
-        // when the row takes the drop). The row paints before its highlight, so it asks first and
-        // the highlight doesn't ask again.
         let drop_ok = drop_dir
             .as_ref()
             .is_some_and(|(_, own)| *own)
@@ -1019,21 +1019,36 @@ impl Explorer {
             focused,
             drop_ok.as_ref().map(Rc::clone),
         );
-        Self::item_events(ix, drop_dir, drop_ok, cx)
-            .debug_selector(move || format!("row-{ix}"))
+        let interaction = Self::item_events(ix, drop_dir, drop_ok, cx)
             .group(group)
             .relative()
+            .child(wash);
+        let (row, name) = if name_only {
+            let name = interaction
+                .h_full()
+                .flex()
+                .items_center()
+                .map(|d| match self.measured.cols {
+                    Some(columns) => d.w(columns.name).flex_none(),
+                    None => d.flex_1().min_w_0(),
+                })
+                .child(name);
+            (div().id(("details-row", ix)), name.into_any_element())
+        } else {
+            (interaction, name)
+        };
+        row.debug_selector(move || format!("row-{ix}"))
             .map(|d| match width {
                 Some(w) => d.w(w).flex_none(),
                 None => d.w_full(),
             })
-            .h(height)
+            .h(self.row_height())
             .flex()
             .items_center()
             .pl(layout::row_pad_l())
             .pr(layout::row_pad_r())
             .gap(layout::col_gap())
-            .child(wash)
+            .child(name)
     }
 
     /// A tile: [`Self::item_events`], with the selection background, cursor ring and drop
@@ -1258,7 +1273,24 @@ impl Explorer {
                     .display
                     .show_checkboxes
                     .then(|| self.item_checkbox(ix, is_selected, cx));
-                self.row_shell(ix, is_selected, is_cursor, focused, cx)
+                let name = self
+                    .name_block()
+                    .children(check)
+                    .child(self.tree_lead(
+                        ix,
+                        entry,
+                        listed_visual(shares, entry, image, theme::icon(), theme::icon()),
+                        cx,
+                    ))
+                    .child(self.name_column(
+                        ix,
+                        entry,
+                        rename_input,
+                        (in_cloud, sync.get(&entry.name).copied()),
+                        cx,
+                    ))
+                    .into_any_element();
+                self.row_shell(ix, is_selected, is_cursor, focused, name, cx)
                     .when(tips.get(k).copied().unwrap_or(false), |d| {
                         d.tooltip(tooltip(SharedString::from(&*entry.name)))
                     })
@@ -1273,23 +1305,6 @@ impl Explorer {
                     })
                     // Cut items pending paste are drawn semi-transparent, like Explorer.
                     .when(is_cut, |d| d.opacity(0.5))
-                    .child(
-                        self.name_block()
-                            .children(check)
-                            .child(self.tree_lead(
-                                ix,
-                                entry,
-                                listed_visual(shares, entry, image, theme::icon(), theme::icon()),
-                                cx,
-                            ))
-                            .child(self.name_column(
-                                ix,
-                                entry,
-                                rename_input,
-                                (in_cloud, sync.get(&entry.name).copied()),
-                                cx,
-                            )),
-                    )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
                     .when(!columns, |d| {
                         d.children(self.detail_cells(entry))
@@ -1843,7 +1858,41 @@ impl Explorer {
         let is_selected = self.hit_selected(ix, hit);
         // As in a folder's rows: no ring when the cursor is the only selected item.
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
-        self.row_shell(ix, is_selected, is_cursor, focused, cx)
+        let name = self
+            .name_block()
+            .child(entry_visual(entry, None, theme::icon(), theme::icon()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_12())
+                    .child(
+                        div()
+                            .debug_selector({
+                                let name = Arc::clone(&entry.name);
+                                move || format!("name:{name}")
+                            })
+                            .when(hit.snippet.is_some(), |d| {
+                                d.flex_none().max_w(crate::theme::scaled_px(240.))
+                            })
+                            .min_w_0()
+                            .truncate()
+                            .child(SharedString::from(Arc::clone(&entry.name))),
+                    )
+                    .children(hit.snippet.clone().map(|line| {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(theme::fs_12())
+                            .text_color(theme::text_muted())
+                            .child(SharedString::from(line))
+                    })),
+            )
+            .into_any_element();
+        self.row_shell(ix, is_selected, is_cursor, focused, name, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
                 let modified = entry.modified.map(|t| shell.format_time(t));
                 let content = hit
@@ -1859,42 +1908,6 @@ impl Explorer {
                     ],
                 )
             })
-            // The Name column, as wide as the header's. A content match shows its line
-            // after the name.
-            .child(
-                self.name_block()
-                    .child(entry_visual(entry, None, theme::icon(), theme::icon()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap(theme::s_12())
-                            .child(
-                                div()
-                                    .debug_selector({
-                                        let name = Arc::clone(&entry.name);
-                                        move || format!("name:{name}")
-                                    })
-                                    .when(hit.snippet.is_some(), |d| {
-                                        d.flex_none().max_w(crate::theme::scaled_px(240.))
-                                    })
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(SharedString::from(Arc::clone(&entry.name))),
-                            )
-                            .children(hit.snippet.clone().map(|line| {
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(theme::fs_12())
-                                    .text_color(theme::text_muted())
-                                    .child(SharedString::from(line))
-                            })),
-                    ),
-            )
             .child(Self::location_cell(ix, &hit.rel, location, cx))
             .child(
                 div()

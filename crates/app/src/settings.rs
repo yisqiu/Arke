@@ -624,6 +624,8 @@ pub(crate) struct Settings {
     pub(crate) sidebar_split: f32,
     /// Show hidden items (Ctrl+H, applies to all tabs).
     pub(crate) show_hidden: bool,
+    /// Select and open items across all columns in Details view.
+    pub(crate) details_full_row: bool,
     pub(crate) start_location: StartLocation,
     /// Show file extensions. When off the list shows only the stem; rename still edits the full name.
     pub(crate) show_extensions: bool,
@@ -855,6 +857,7 @@ impl Default for Settings {
             sidebar_width: 0.,
             sidebar_split: 0.,
             show_hidden: false,
+            details_full_row: false,
             start_location: StartLocation::default(),
             show_extensions: true,
             show_thumbnails: true,

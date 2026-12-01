@@ -1641,6 +1641,14 @@ impl Workspace {
                     }),
                 ))
                 .into_any_element(),
+            card(
+                Icon::ViewColumns,
+                t!("settings.details_full_row"),
+                None,
+                switch("details-full-row", s.details_full_row, |st| {
+                    st.details_full_row = !st.details_full_row;
+                }),
+            ),
         ];
         search::page(SORTING);
         let sorting = vec![
@@ -1957,7 +1965,7 @@ impl Workspace {
         let mut files = regroup(
             files,
             &[
-                (Some(t!("settings.group_show")), &[0, 2, 1, 5, 6, 7, 8]),
+                (Some(t!("settings.group_show")), &[0, 2, 1, 5, 6, 7, 8, 16]),
                 (
                     Some(t!("settings.group_behavior")),
                     &[4, 3, 11, 12, 13, 14, 15],

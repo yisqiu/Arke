@@ -2972,6 +2972,14 @@ settings.list:
   es: Lista
   pt-BR: Lista
   ja: 一覧
+settings.details_full_row:
+  en: "Select the entire row in Details view"
+  zh-CN: "详细信息视图中选择整行"
+  zh-TW: "詳細資料檢視中選取整列"
+  de: "Ganze Zeile in der Detailansicht auswählen"
+  es: "Seleccionar toda la fila en la vista Detalles"
+  pt-BR: "Selecionar a linha inteira na exibição Detalhes"
+  ja: "詳細表示で行全体を選択する"
 settings.show_hidden:
   en: Show hidden items
   zh-TW: 顯示隱藏的項目
