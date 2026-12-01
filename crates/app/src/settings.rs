@@ -652,6 +652,8 @@ pub(crate) struct Settings {
     /// in the window used last instead of a window of their own. "Open in new window" still opens
     /// one. Before 0.7 `open_external_in_tab` (see [`Settings::migrate_single_window`]).
     pub(crate) single_window: bool,
+    /// Start fresh folder tabs with two equal panes on the requested folder.
+    pub(crate) default_split_view: bool,
     /// What back and forward move through.
     pub(crate) nav_scope: NavScope,
     /// A two-finger swipe left or right on a precision touchpad goes back or forward (#70).
@@ -864,6 +866,7 @@ impl Default for Settings {
             open_folders_in_arke: false,
             win_e_opens_arke: false,
             single_window: true,
+            default_split_view: true,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
             fast_recycle: true,

@@ -181,6 +181,8 @@ struct Pane {
 struct Tab {
     /// Stable identity across reorders.
     id: u64,
+    /// A newly opened folder awaits its layout preference until settings have loaded.
+    pending_default_layout: bool,
     /// One pane normally, two in dual pane.
     panes: Vec<Pane>,
     active_pane: usize,
@@ -208,6 +210,7 @@ impl Tab {
     fn new(pane: Pane) -> Self {
         Self {
             id: tabdrag::next_tab_id(),
+            pending_default_layout: false,
             panes: vec![pane],
             active_pane: 0,
             ratio: 0.5,
@@ -696,6 +699,7 @@ impl Workspace {
             this.sync_look(window, cx);
             this.sync_accent_input(window, cx);
             this.start_from_settings(&store, window, cx);
+            this.apply_default_layout(window, cx);
             this.sync_nav_buttons(cx);
             cx.notify();
         });
@@ -750,18 +754,21 @@ impl Workspace {
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
         };
+        let fresh = restore.is_none() && bench.is_none();
         let pane = this.make_pane(start_path, bench, started_at, window, cx);
         this.tabs.push(Tab::new(pane));
+        this.tabs[0].pending_default_layout = fresh;
         if let Some(session) = restore {
             this.restore_session(&session, window, cx);
         }
         // Settings may already be read (a resident Arke), or finish reading before the observer
         // above was in place: then no notification comes, and the window would stay on the user
         // folder whatever Startup says (#116). Check once now; the observer covers a later read.
-        if this.startup == Startup::Default {
+        if fresh || this.startup == Startup::Default {
             cx.defer_in(window, |this, window, cx| {
                 let store = SettingsStore::global(cx);
                 this.start_from_settings(&store, window, cx);
+                this.apply_default_layout(window, cx);
             });
         }
         // The first switch to another tab is a step back to this one.
@@ -889,6 +896,7 @@ impl Workspace {
                 continue;
             };
             let tab_ix = if ix == 0 && reuse_first {
+                self.tabs[0].pending_default_layout = false;
                 0
             } else {
                 let at = if reuse_first { self.tabs.len() } else { next };
@@ -1369,7 +1377,40 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.insert_tab(path, at, activate, window, cx);
+        let ix = self.insert_tab(path, at, activate, window, cx);
+        self.tabs[ix].pending_default_layout = true;
+        self.apply_default_layout(window, cx);
+    }
+
+    /// Only initialize fresh folder tabs. Undo, saved workspaces and moved tabs carry their layout.
+    fn apply_default_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.tabs.iter().any(|tab| tab.pending_default_layout) {
+            return;
+        }
+        let store = SettingsStore::global(cx);
+        if !store.read(cx).loaded {
+            return;
+        }
+        let dual = store.read(cx).settings.default_split_view;
+        let mut added = false;
+        for ix in 0..self.tabs.len() {
+            let tab = &mut self.tabs[ix];
+            if !std::mem::take(&mut tab.pending_default_layout) || !dual || tab.is_split() {
+                continue;
+            }
+            let path = tab
+                .view()
+                .read(cx)
+                .display_path()
+                .map_or_else(home, Path::to_owned);
+            let pane = self.make_pane(path, None, Instant::now(), window, cx);
+            self.tabs[ix].panes.push(pane);
+            added = true;
+        }
+        if added {
+            self.focus_active(window, cx);
+            cx.notify();
+        }
     }
 
     /// "Open in new tab" and the like: with one tab per folder (a setting, on by default), a tab

@@ -2135,6 +2135,12 @@ fn tabs_card(s: &Settings, ui: &Ui) -> AnyElement {
             ),
         ))
         .child(sub_row(
+            t!("settings.default_split_view"),
+            switch("default-split-view", s.default_split_view, |st| {
+                st.default_split_view = !st.default_split_view;
+            }),
+        ))
+        .child(sub_row(
             t!("settings.one_tab_per_folder"),
             switch("one-tab-per-folder", s.one_tab_per_folder, |st| {
                 st.one_tab_per_folder = !st.one_tab_per_folder;

@@ -390,6 +390,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some(tab) = self.tabs.first_mut() {
+            tab.pending_default_layout = false;
+            tab.panes.truncate(1);
+            tab.active_pane = 0;
             tab.pinned = moved.pinned;
         }
         self.apply_moved(0, moved, window, cx);

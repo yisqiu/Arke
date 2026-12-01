@@ -2860,6 +2860,14 @@ settings.tabs_top:
   es: Arriba
   pt-BR: Parte superior
   ja: 上部
+settings.default_split_view:
+  en: Open new windows and folder tabs in dual-pane view
+  zh-CN: 新窗口和文件夹标签页默认使用双栏
+  zh-TW: 新視窗與資料夾分頁預設使用雙欄
+  de: Neue Fenster und Ordner-Tabs mit zwei Bereichen öffnen
+  es: Abrir ventanas y pestañas de carpetas nuevas en dos paneles
+  pt-BR: Abrir novas janelas e abas de pasta em dois painéis
+  ja: 新しいウィンドウとフォルダータブを2ペインで開く
 settings.one_tab_per_folder:
   en: One tab per folder
   zh-TW: 每個資料夾只開一個分頁

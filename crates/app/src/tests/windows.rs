@@ -979,3 +979,28 @@ fn a_pinned_tab_is_saved_when_last_tabs_is_off(cx: &mut TestAppContext) {
         [vec![p(r"C:\a")]]
     );
 }
+
+#[gpui::test]
+fn fresh_folder_layout_follows_the_saved_preference(cx: &mut TestAppContext) {
+    no_window_yet(cx);
+    let svc = services(&fake_fs());
+    let old: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+    assert!(old.default_split_view);
+    settings(cx, |s| {
+        s.start_location = StartLocation::Home;
+        s.default_split_view = old.default_split_view;
+    });
+    cx.update(|cx| crate::handle_open(cx, &svc, request(Some(r"C:\a"), false), Instant::now()));
+    settle(cx);
+    let w = window_on(cx, r"C:\a");
+    let snapshot =
+        |cx: &mut TestAppContext| cx.update(|cx| w.read(cx).unwrap().session_snapshot(cx));
+    assert_eq!(snapshot(cx).tabs[0].panes, [p(r"C:\a"), p(r"C:\a")]);
+    assert_eq!(snapshot(cx).tabs[0].active_pane, 0);
+    settings(cx, |s| s.default_split_view = false);
+    cx.update(|cx| crate::handle_open(cx, &svc, request(Some(r"C:\b"), false), Instant::now()));
+    settle(cx);
+    let tabs = snapshot(cx).tabs;
+    assert_eq!(tabs[0].panes.len(), 2);
+    assert_eq!(tabs[1].panes, [p(r"C:\b")]);
+}

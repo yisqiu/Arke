@@ -369,7 +369,7 @@ impl Workspace {
         let path = self.current_dir(cx);
         let at = self.active + 1;
         self.pages.opener = Some(self.active_view().entity_id());
-        self.open_tab(path, at, true, window, cx);
+        self.insert_tab(path, at, true, window, cx);
     }
 
     /// Closes the page, along with its tab if the tab was opened for it.
