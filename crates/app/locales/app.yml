@@ -10941,6 +10941,22 @@ access.compare:
   pt-BR: "-"
   ja: "M"
 
+favorite_bar.new_group:
+  en: New favorites group
+  zh-CN: 新建收藏分组
+  zh-TW: 新增收藏群組
+  de: Neue Favoritengruppe
+  es: Nuevo grupo de favoritos
+  pt-BR: Novo grupo de favoritos
+  ja: 新しいお気に入りグループ
+favorite_bar.up:
+  en: Parent group
+  zh-CN: 上一级分组
+  zh-TW: 上一層群組
+  de: Übergeordnete Gruppe
+  es: Grupo superior
+  pt-BR: Grupo superior
+  ja: 親グループ
 favorite_bar.add:
   en: Add favorite
   zh-CN: 添加收藏

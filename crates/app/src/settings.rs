@@ -535,6 +535,10 @@ pub(crate) struct Settings {
     /// Files shown on the bottom favorites bar, in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) favorite_files: Vec<PathBuf>,
+    /// Named virtual folders in the bottom favorites bar, represented by their breadcrumb.
+    pub(crate) favorite_groups: Vec<Vec<String>>,
+    /// Favorite path key to its non-root group breadcrumb.
+    pub(crate) favorite_group_paths: std::collections::BTreeMap<String, Vec<String>>,
     /// Folders pinned to Quick Access in File Explorer as of the last sync into the favorites
     /// (#45). `None` until the first sync. Kept so a folder removed from the favorites here is not
     /// added back while it stays pinned in Windows.
@@ -821,6 +825,8 @@ impl Default for Settings {
             pinned: Vec::new(),
             favorites: None,
             favorite_files: Vec::new(),
+            favorite_groups: Vec::new(),
+            favorite_group_paths: std::collections::BTreeMap::new(),
             quick_access_seen: None,
             recycle_pinned: true,
             recent: Vec::new(),
@@ -1048,6 +1054,7 @@ impl Settings {
         self.favorite_files
             .retain(|p| crate::place_names::key(p) != key);
         self.favorite_names.remove(&key);
+        self.favorite_group_paths.remove(&key);
     }
 
     /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
@@ -1156,7 +1163,9 @@ impl Settings {
             self.favorites = Some(tiles.into_iter().filter(|p| p != path).collect());
         }
         self.pinned.retain(|p| p != path);
-        self.favorite_names.remove(&crate::place_names::key(path));
+        let key = crate::place_names::key(path);
+        self.favorite_names.remove(&key);
+        self.favorite_group_paths.remove(&key);
     }
 
     /// Pins or unpins. Returns where the pin went, or `None` when unpinned.

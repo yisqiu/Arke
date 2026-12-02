@@ -433,6 +433,7 @@ pub(crate) struct Workspace {
     /// A tab was just split: the new right pane (its view) slides in from the right as it fades in.
     split_cue: (Option<gpui::EntityId>, crate::motion::Cue),
     sidebar_menu: Option<sidebar::SidebarMenu>,
+    favorite_bar: favorite_bar::BarState,
     /// The window a settings dropdown's list was drawn in last frame, drawn again after this one.
     dropdown_window: Option<gpui::AnyWindowHandle>,
     /// The dividers being dragged: the sidebar's edge, the line above its tabs, the one between
@@ -720,6 +721,7 @@ impl Workspace {
             tree: sidebar::Tree::default(),
             split_cue: (None, crate::motion::Cue::default()),
             sidebar_menu: None,
+            favorite_bar: favorite_bar::BarState::default(),
             dropdown_window: None,
             tab_flash: None,
             palette: PaletteOverlay::default(),

@@ -5,9 +5,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use arke_core::filetype::{FileKind, kind_for_extension};
+use gpui::Focusable as _;
 use gpui::{
-    AnyElement, ClickEvent, Context, ExternalPaths, MouseButton, MouseDownEvent, PathPromptOptions,
-    Window, div, prelude::*, svg,
+    AnyElement, ClickEvent, Context, Entity, ExternalPaths, MouseButton, MouseDownEvent,
+    PathPromptOptions, Subscription, Window, div, prelude::*, svg,
 };
 use rust_i18n::t;
 
@@ -19,8 +20,35 @@ use crate::explorer::{DraggedFiles, kind_icon};
 use crate::settings::SettingsStore;
 use crate::theme;
 
+use crate::text_input::{InputEvent, TextInput};
+
+#[derive(Default)]
+pub(super) struct BarState {
+    path: Vec<String>,
+    editor: Option<(Entity<TextInput>, Subscription)>,
+}
+
+struct BarFavoriteDrag(PathBuf);
+
+struct BarDragPreview;
+impl gpui::Render for BarDragPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        kind_icon(FileKind::Folder, theme::icon())
+    }
+}
+
+fn set_group(settings: &mut crate::settings::Settings, path: &std::path::Path, group: &[String]) {
+    let key = crate::place_names::key(path);
+    if group.is_empty() {
+        settings.favorite_group_paths.remove(&key);
+    } else if settings.favorite_groups.iter().any(|known| known == group) {
+        settings.favorite_group_paths.insert(key, group.to_vec());
+    }
+}
+
 impl Workspace {
     pub(super) fn choose_bar_favorites(&self, folders: bool, cx: &mut Context<Self>) {
+        let group = self.favorite_bar.path.clone();
         let chosen = cx.prompt_for_paths(PathPromptOptions {
             directories: folders,
             files: !folders,
@@ -30,14 +58,23 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = chosen.await {
                 let _ = this.update(cx, |this, cx| {
-                    this.add_bar_favorites(paths.into_iter().map(|p| (p, folders)).collect(), cx);
+                    this.add_bar_favorites(
+                        paths.into_iter().map(|p| (p, folders)).collect(),
+                        &group,
+                        cx,
+                    );
                 });
             }
         })
         .detach();
     }
 
-    fn add_bar_favorites(&self, items: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
+    fn add_bar_favorites(
+        &self,
+        items: Vec<(PathBuf, bool)>,
+        group: &[String],
+        cx: &mut Context<Self>,
+    ) {
         if items.is_empty() {
             return;
         }
@@ -51,6 +88,9 @@ impl Workspace {
                         } else {
                             st.add_favorite_file(&path);
                         }
+                        if !group.is_empty() {
+                            set_group(st, &path, group);
+                        }
                     }
                 },
                 cx,
@@ -59,6 +99,7 @@ impl Workspace {
     }
 
     fn drop_bar_favorites(&self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let group = self.favorite_bar.path.clone();
         let fs = Arc::clone(&self.services.fs);
         // Drive and network metadata can block. Resolve the kind once on drop, never in render.
         let checked = cx.background_executor().spawn(async move {
@@ -76,7 +117,7 @@ impl Workspace {
         });
         cx.spawn(async move |this, cx| {
             let items = checked.await;
-            let _ = this.update(cx, |this, cx| this.add_bar_favorites(items, cx));
+            let _ = this.update(cx, |this, cx| this.add_bar_favorites(items, &group, cx));
         })
         .detach();
     }
@@ -103,48 +144,58 @@ impl Workspace {
                 )
             }));
         }
-        let add = div()
-            .id("add-bar-favorite")
-            .debug_selector(|| "favorite-bar-add".to_owned())
-            .a11y_button(t!("favorite_bar.add"))
-            .flex()
-            .items_center()
-            .gap(theme::s_4())
-            .flex_none()
-            .h(theme::s_24())
-            .px(theme::s_8())
-            .rounded(theme::r_4())
-            .cursor_pointer()
-            .text_color(theme::signal())
-            .hover(|s| s.bg(theme::signal_wash()))
-            .child(
-                svg()
-                    .path(Icon::Plus.path())
-                    .size(theme::icon())
-                    .text_color(theme::signal()),
-            )
-            .child(t!("favorite_bar.add").into_owned())
-            .on_click(cx.listener(|this, e: &ClickEvent, _, cx| {
-                this.open_sidebar_menu(
-                    e.position(),
-                    vec![
-                        (
-                            t!("favorite_bar.add_files").into_owned().into(),
-                            SidebarAction::PickBarFavorites(false),
-                        ),
-                        (
-                            t!("favorite_bar.add_folders").into_owned().into(),
-                            SidebarAction::PickBarFavorites(true),
-                        ),
-                    ],
-                    cx,
-                );
-            }));
+        let group = &self.favorite_bar.path;
+        entries.retain(|(path, _, _)| {
+            let assigned = settings
+                .favorite_group_paths
+                .get(&crate::place_names::key(path));
+            assigned.map_or(group.is_empty(), |path| path == group)
+        });
+        let parent = (!group.is_empty()).then(|| group[..group.len() - 1].to_vec());
+        let groups = settings
+            .favorite_groups
+            .iter()
+            .filter(|path| path.len() == group.len() + 1 && path.starts_with(group))
+            .cloned()
+            .collect::<Vec<_>>();
+        let back =
+            parent.map(|path| self.bar_group(path, t!("favorite_bar.up").into_owned(), true, cx));
+        let groups = groups
+            .into_iter()
+            .filter_map(|path| {
+                let label = path.last()?.clone();
+                Some(self.bar_group(path, label, false, cx))
+            })
+            .collect::<Vec<_>>();
         div()
             .id("favorite-bar")
             .debug_selector(|| "favorite-bar".to_owned())
             .w_full()
             .flex_none()
+            .min_h(theme::s_32())
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    this.open_sidebar_menu(
+                        event.position,
+                        vec![
+                            (
+                                t!("favorite_bar.new_group").into_owned().into(),
+                                SidebarAction::NewBarFavoriteGroup,
+                            ),
+                            (
+                                t!("favorite_bar.add_files").into_owned().into(),
+                                SidebarAction::PickBarFavorites(false),
+                            ),
+                            (
+                                t!("favorite_bar.add_folders").into_owned().into(),
+                                SidebarAction::PickBarFavorites(true),
+                            ),
+                        ],
+                        cx,
+                    );
+                }),
+            )
             .max_h(window.viewport_size().height * 0.3)
             .overflow_y_scroll()
             .border_t_1()
@@ -171,11 +222,107 @@ impl Workspace {
                     .gap(theme::s_4())
                     .px(theme::s_8())
                     .py(theme::s_4())
-                    .child(add)
+                    .children(back)
+                    .children(groups)
+                    .children(self.favorite_bar.editor.as_ref().map(|(input, _)| {
+                        div()
+                            .w(theme::scaled_px(160.))
+                            .child(crate::place_names::rename_box(input.clone()))
+                    }))
                     .children(entries.into_iter().enumerate().map(
                         |(ix, (path, label, folder))| self.bar_item(ix, path, label, folder, cx),
                     )),
             )
+            .into_any_element()
+    }
+
+    pub(super) fn begin_bar_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = cx.new(|cx| TextInput::new(t!("favorite_bar.new_group").into_owned(), cx));
+        let focus = input.read(cx).focus_handle(cx);
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                match event {
+                    InputEvent::Confirm => {
+                        let name = input.read(cx).text().trim().to_owned();
+                        if !name.is_empty() {
+                            let mut group = this.favorite_bar.path.clone();
+                            group.push(name);
+                            SettingsStore::global(cx).update(cx, |store, cx| {
+                                store.update(
+                                    |settings| {
+                                        if !settings.favorite_groups.contains(&group) {
+                                            settings.favorite_groups.push(group);
+                                        }
+                                    },
+                                    cx,
+                                )
+                            });
+                        }
+                    }
+                    InputEvent::Changed => return,
+                    InputEvent::Cancel => {}
+                }
+                this.favorite_bar.editor = None;
+                this.focus_active(window, cx);
+                cx.notify();
+            },
+        );
+        self.favorite_bar.editor = Some((input, subscription));
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn bar_group(
+        &self,
+        path: Vec<String>,
+        label: String,
+        parent: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let drop_path = path.clone();
+        div()
+            .id(gpui::SharedString::from(format!(
+                "favorite-bar-group-{path:?}"
+            )))
+            .a11y_button(label.clone())
+            .h(theme::s_24())
+            .px(theme::s_8())
+            .gap(theme::s_4())
+            .flex()
+            .flex_none()
+            .items_center()
+            .rounded(theme::r_4())
+            .cursor_pointer()
+            .bg(theme::wash())
+            .hover(|style| style.bg(theme::signal_wash()))
+            .drag_over::<BarFavoriteDrag>(|style, _, _, _| style.bg(theme::signal_wash()))
+            .child(
+                svg()
+                    .path(
+                        if parent {
+                            Icon::ArrowLeft
+                        } else {
+                            Icon::Folder
+                        }
+                        .path(),
+                    )
+                    .size(theme::icon())
+                    .text_color(theme::text_muted()),
+            )
+            .child(div().max_w(theme::scaled_px(180.)).truncate().child(label))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.favorite_bar.path.clone_from(&path);
+                this.favorite_bar.editor = None;
+                cx.notify();
+            }))
+            .on_drop(cx.listener(move |_, entry: &BarFavoriteDrag, _, cx| {
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(|settings| set_group(settings, &entry.0, &drop_path), cx);
+                });
+                cx.stop_propagation();
+            }))
             .into_any_element()
     }
 
@@ -222,6 +369,9 @@ impl Workspace {
             .child(kind_icon(kind, theme::icon()))
             .child(div().truncate().min_w_0().child(label))
             .tooltip(tooltip_text(path.display().to_string()))
+            .on_drag(BarFavoriteDrag(path.clone()), |_, _, _, cx| {
+                cx.new(|_| BarDragPreview)
+            })
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 if folder {
                     this.navigate_active(open.clone(), window, cx);
@@ -232,6 +382,7 @@ impl Workspace {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
                     this.open_sidebar_menu(
                         e.position,
                         vec![

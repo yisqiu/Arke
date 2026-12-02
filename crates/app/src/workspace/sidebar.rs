@@ -209,6 +209,7 @@ pub(super) enum SidebarAction {
     /// Give a favorite a name of its own, shown on its tile or row (#259).
     RenameFavorite(PathBuf),
     PickBarFavorites(bool),
+    NewBarFavoriteGroup,
     RenameBarFavorite(PathBuf),
     RemoveBarFavorite(PathBuf, bool),
     /// Remove from the sidebar Network section.
@@ -290,7 +291,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameBarFavorite(_) => Icon::Rename,
-        A::PickBarFavorites(_) => Icon::Plus,
+        A::PickBarFavorites(_) | A::NewBarFavoriteGroup => Icon::Plus,
         A::RemoveBarFavorite(..) => Icon::Pin,
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
@@ -388,6 +389,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
         | A::RenameFavorite(_)
+        | A::NewBarFavoriteGroup
         | A::PickBarFavorites(_)
         | A::RenameBarFavorite(_)
         | A::RemoveBarFavorite(..) => 1,
@@ -4172,6 +4174,7 @@ impl Workspace {
                 self.start_favorite_rename(&path, false, window, cx)
             }
             SidebarAction::PickBarFavorites(folders) => self.choose_bar_favorites(folders, cx),
+            SidebarAction::NewBarFavoriteGroup => self.begin_bar_group(window, cx),
             SidebarAction::RenameBarFavorite(path) => {
                 self.start_favorite_rename(&path, true, window, cx)
             }
