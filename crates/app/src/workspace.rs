@@ -1386,6 +1386,21 @@ impl Workspace {
         self.apply_default_layout(window, cx);
     }
 
+    fn open_dual_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = home();
+        let ix = self.insert_tab(path.clone(), self.active + 1, true, window, cx);
+        self.split(ix, path, window, cx);
+        for pane in [1, 0] {
+            self.tabs[ix].active_pane = pane;
+            let view = self.active_view().clone();
+            view.update(cx, |explorer, _| {
+                explorer.enter_page(arke_core::NavPage::ThisPc, true)
+            });
+            self.show_this_pc(window, cx);
+        }
+        self.focus_active(window, cx);
+    }
+
     /// Only initialize fresh folder tabs. Undo, saved workspaces and moved tabs carry their layout.
     fn apply_default_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.tabs.iter().any(|tab| tab.pending_default_layout) {
@@ -2699,7 +2714,7 @@ impl Workspace {
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(tab.panes[0].view.clone())
+                .child(self.render_pane_content(&tab.panes[0]))
                 .into_any_element();
         }
         // Zero-width divider; the hit area extends left into the gap between the two papers,
@@ -2770,7 +2785,7 @@ impl Workspace {
                     .h_full()
                     .w((self.panes_width_hint() - reserve) * tab.ratio)
                     .flex_none()
-                    .child(tab.panes[0].view.clone()),
+                    .child(self.render_pane_content(&tab.panes[0])),
             )
             .child(gutter)
             .children(sidebar)
@@ -2785,7 +2800,11 @@ impl Workspace {
     /// already laid out (the left pane has its new width at once) and taking clicks.
     fn render_split_right(&self, tab: &Tab, window: &Window) -> gpui::Div {
         let right = &tab.panes[1].view;
-        let pane = div().h_full().flex_1().min_w_0().child(right.clone());
+        let pane = div()
+            .h_full()
+            .flex_1()
+            .min_w_0()
+            .child(self.render_pane_content(&tab.panes[1]));
         if self.split_cue.0 == Some(right.entity_id()) {
             let ease = crate::motion::ease_out;
             self.split_cue
@@ -3515,7 +3534,7 @@ impl Workspace {
                     })),
             )
             .child(
-                drag_area("strip-drag", cx)
+                drag_area("strip-drag", cx).debug_selector(|| "strip-drag".to_owned())
                     .flex_1()
                     .min_w(theme::s_32())
                     .h_full(),
@@ -3532,12 +3551,12 @@ impl Workspace {
     }
 }
 
-/// Window drag area (the system handles double click to maximize); right click opens Arke's window menu.
+/// Draggable caption chrome. Use the press for right-button actions so a tab close cannot
+/// release over newly exposed caption chrome and open a second menu.
 fn drag_area(id: &'static str, cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .window_control_area(WindowControlArea::Drag)
-        // Clicking empty title bar space ends path editing without blocking the window drag.
         .on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(|this, _: &gpui::MouseDownEvent, window, cx| {
@@ -3545,10 +3564,15 @@ fn drag_area(id: &'static str, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
                 view.update(cx, |v, cx| v.cancel_path_edit(window, cx));
             }),
         )
-        .on_mouse_up(
+        .on_mouse_down(
             gpui::MouseButton::Right,
-            cx.listener(|this, e: &gpui::MouseUpEvent, window, cx| {
-                this.open_window_menu(e.position, window, cx);
+            cx.listener(move |this, e: &gpui::MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                if id == "strip-drag" {
+                    this.open_dual_this_pc(window, cx);
+                } else {
+                    this.open_window_menu(e.position, window, cx);
+                }
             }),
         )
 }

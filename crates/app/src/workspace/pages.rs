@@ -52,6 +52,7 @@ enum PageKind {
     Settings,
     Recycle,
     Home,
+    ThisPc,
     WhatsNew,
 }
 
@@ -61,6 +62,7 @@ impl PageKind {
             Self::Settings => rust_i18n::t!("settings.title"),
             Self::Recycle => rust_i18n::t!("recycle.title"),
             Self::Home => rust_i18n::t!("home.title"),
+            Self::ThisPc => rust_i18n::t!("sidebar.this_pc"),
             Self::WhatsNew => rust_i18n::t!("whats_new.title"),
         };
         title.into_owned()
@@ -71,6 +73,7 @@ impl PageKind {
             Self::Settings => Icon::Settings,
             Self::Recycle => Icon::Trash,
             Self::Home => Icon::KfHome,
+            Self::ThisPc => Icon::Drive,
             Self::WhatsNew => Icon::Bolt,
         }
     }
@@ -86,8 +89,12 @@ impl Pages {
         if self.recycle.as_ref().is_some_and(|p| owns(&p.owner)) {
             return Some(PageKind::Recycle);
         }
-        if self.homes.iter().any(|p| owns(&p.owner)) {
-            return Some(PageKind::Home);
+        if let Some(page) = self.homes.iter().find(|p| owns(&p.owner)) {
+            return Some(if page.this_pc {
+                PageKind::ThisPc
+            } else {
+                PageKind::Home
+            });
         }
         if self.whats_new.as_ref().is_some_and(|p| owns(&p.owner)) {
             return Some(PageKind::WhatsNew);
@@ -284,7 +291,10 @@ impl Workspace {
 
     /// Whether a page covers the active tab.
     pub(super) fn page_shown(&self) -> bool {
-        self.home_open() || self.settings_open() || self.recycle_open() || self.whats_new_open()
+        self.home_overlay_open()
+            || self.settings_open()
+            || self.recycle_open()
+            || self.whats_new_open()
     }
 
     /// Whether the page is visible, i.e. the active tab owns it.

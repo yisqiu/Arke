@@ -19,6 +19,8 @@ pub(super) struct HomeView {
     /// Tab that owns the page.
     pub(super) owner: super::pages::Owner,
     _events: Subscription,
+    embedded: bool,
+    pub(super) this_pc: bool,
 }
 
 /// The favorites as the sidebar's tiles show them: same list and order, a name of its own first
@@ -132,7 +134,11 @@ impl Workspace {
 
     pub(super) fn show_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_home(false, window, cx);
-        if let Some(page) = self.home_here() {
+        let active = self.active_view().entity_id();
+        let split = self.tabs[self.active].is_split();
+        if let Some(page) = self.pages.homes.iter_mut().find(|p| p.owner.view == active) {
+            page.embedded = split;
+            page.this_pc = true;
             page.view.update(cx, HomePage::show_drives);
         }
     }
@@ -177,6 +183,8 @@ impl Workspace {
             view,
             owner,
             _events: events,
+            embedded: false,
+            this_pc: false,
         });
         self.focus_active(window, cx);
         cx.notify();
@@ -204,11 +212,27 @@ impl Workspace {
 
     fn on_home_event(
         &mut self,
-        _: &Entity<HomePage>,
+        source: &Entity<HomePage>,
         event: &HomeEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(page) = self
+            .pages
+            .homes
+            .iter()
+            .find(|p| p.embedded && p.view == *source)
+        {
+            let owner = page.owner.view;
+            if let Some(pane) = self.tabs[self.active]
+                .panes
+                .iter()
+                .position(|p| p.view.entity_id() == owner)
+                && pane != self.tabs[self.active].active_pane
+            {
+                self.activate_pane(self.active, pane, window, cx);
+            }
+        }
         // Right click on a card or a recent file: its menu, Home stays.
         match event {
             HomeEvent::PlaceMenu { path, position } => {
@@ -352,15 +376,27 @@ impl Workspace {
                 .filter(|p| self.owner_alive(&p.owner, cx))
                 .collect();
         }
-        let Some(page) = self.home_here() else {
-            return;
-        };
+        let page = self.home_here();
         let places = Arc::clone(&self.active_view().read(cx).places);
         let rename = self
             .sidebar_ui
             .place_rename
             .as_ref()
             .map(|r| (r.path.clone(), r.input.clone()));
+        for other in &self.pages.homes {
+            if other.embedded
+                && page.is_none_or(|page| other.view != page.view)
+                && self.tab_of(&other.owner) == Some(self.active)
+            {
+                let places = Arc::clone(&places);
+                other.view.update(cx, |home, cx| {
+                    let settings = &SettingsStore::global(cx).read(cx).settings;
+                    home.set_locations(places, &settings.net_places);
+                    home.set_names(&settings.place_names, None);
+                });
+            }
+        }
+        let Some(page) = page else { return };
         let favorites = sidebar_favorites(&places, cx);
         // This runs on every frame Home is shown: the settings are lent, not copied.
         page.view.update(cx, |home, cx| {
@@ -463,13 +499,47 @@ impl Workspace {
         Some(row)
     }
 
+    pub(super) fn home_overlay_open(&self) -> bool {
+        self.home_here().is_some_and(|page| !page.embedded)
+    }
+
+    pub(super) fn render_pane_content(&self, pane: &super::Pane) -> AnyElement {
+        let Some(page) = self
+            .pages
+            .homes
+            .iter()
+            .find(|p| p.embedded && p.owner.view == pane.view.entity_id())
+        else {
+            return pane.view.clone().into_any_element();
+        };
+        div()
+            .id(("pane-this-pc", pane.view.entity_id()))
+            .a11y(gpui::Role::Group, t!("sidebar.this_pc"))
+            .h_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .mr(theme::paper_gap())
+            .pb(theme::paper_gap())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .child(page.view.clone()),
+            )
+            .into_any_element()
+    }
+
     /// Home page for the content area, or `None` when closed.
     pub(super) fn render_home_page(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let page = self.home_here()?;
+        let page = self.home_here().filter(|page| !page.embedded)?;
         let top_bar = div()
             .h(theme::h_bar())
             .flex_none()
@@ -490,11 +560,11 @@ impl Workspace {
                             .size(theme::icon())
                             .text_color(theme::text_muted()),
                     )
-                    .child(
-                        div()
-                            .font_weight(theme::FW_STRONG)
-                            .child(t!("home.title").into_owned()),
-                    ),
+                    .child(div().font_weight(theme::FW_STRONG).child(if page.this_pc {
+                        t!("sidebar.this_pc").into_owned()
+                    } else {
+                        t!("home.title").into_owned()
+                    })),
             )
             .child(super::drag_area("home-drag", cx).flex_1().h_full())
             .child(crate::explorer::caption_buttons(window));

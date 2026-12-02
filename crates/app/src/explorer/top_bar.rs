@@ -19,8 +19,8 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, Focusable as _, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px, svg,
+    AnyElement, Bounds, ClickEvent, Context, Focusable as _, MouseButton, MouseDownEvent, Pixels,
+    Point, SharedString, Window, canvas, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -362,9 +362,9 @@ impl Explorer {
                     this.cancel_path_edit(window, cx);
                 }),
             )
-            .on_mouse_up(
+            .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|_, e: &MouseUpEvent, _, cx| {
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
                     cx.emit(ExplorerEvent::WindowMenu(e.position));
                     cx.stop_propagation();
                 }),
