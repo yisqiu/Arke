@@ -262,7 +262,8 @@ impl Explorer {
             .mr(theme::s_8())
             .overflow_hidden()
             .text_size(theme::fs_12())
-            .text_color(theme::text_muted())
+            .bg(theme::wash())
+            .text_color(theme::blend(theme::text_muted(), theme::text(), 0.55))
             // Moved with the list when it scrolls sideways (see `SideScroll`).
             .child(SideScroll {
                 child: row.into_any_element(),
