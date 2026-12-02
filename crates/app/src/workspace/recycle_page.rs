@@ -240,6 +240,7 @@ impl Workspace {
         let pinned = SettingsStore::global(cx).read(cx).settings.recycle_pinned;
         let top_bar = div()
             .h(theme::h_bar())
+            .map(theme::title_bar)
             .flex_none()
             .flex()
             .items_center()

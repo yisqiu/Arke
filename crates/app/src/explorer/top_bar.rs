@@ -305,6 +305,7 @@ impl Explorer {
             .flex_none()
             .items_center()
             .h(theme::h_bar())
+            .map(theme::title_bar)
             .child(measure(&title.row))
             .children(Self::title_drag_bands(caption_w, cx));
         for (i, control) in controls.into_iter().enumerate() {

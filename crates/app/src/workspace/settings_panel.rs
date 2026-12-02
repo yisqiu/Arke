@@ -1327,6 +1327,7 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         div()
             .h(theme::h_bar())
+            .map(theme::title_bar)
             .flex_none()
             .flex()
             .items_center()

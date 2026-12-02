@@ -542,6 +542,7 @@ impl Workspace {
         let page = self.home_here().filter(|page| !page.embedded)?;
         let top_bar = div()
             .h(theme::h_bar())
+            .map(theme::title_bar)
             .flex_none()
             .flex()
             .items_center()

@@ -391,7 +391,9 @@ impl Workspace {
             // The toggle sits where the title row is.
             .child(
                 div()
+                    .w_full().justify_center()
                     .h(theme::h_bar())
+                    .map(theme::title_bar)
                     .flex_none()
                     .flex()
                     .items_center()

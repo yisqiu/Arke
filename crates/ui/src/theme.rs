@@ -1079,6 +1079,23 @@ pub fn list_selection(focused: bool) -> Rgba {
     }
 }
 
+/// Full-width window controls sit on an opaque band, even when the frame uses Mica.
+pub fn title_bar<E: gpui::Styled>(element: E) -> E {
+    let tint = if is_dark() {
+        hex(0xffffff)
+    } else {
+        hex(0x000000)
+    };
+    element
+        .bg(blend(
+            frame_solid(),
+            tint,
+            if is_dark() { 0.085 } else { 0.055 },
+        ))
+        .border_b_1()
+        .border_color(line_strong())
+}
+
 /// Settings cards: on the paper, slightly lighter (like Windows 11 Settings cards). Border uses `line()`.
 /// The page a text, Markdown or document preview sits on in the preview pane: a card with a hairline
 /// edge, so it reads as a sheet rather than a hole in the pane.

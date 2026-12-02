@@ -3365,6 +3365,7 @@ impl Workspace {
         div()
             .w(theme::sidebar_full_width())
             .h(theme::h_bar())
+            .map(theme::title_bar)
             .flex_none()
             .flex()
             .items_center()

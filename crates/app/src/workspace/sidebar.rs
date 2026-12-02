@@ -210,6 +210,10 @@ pub(super) enum SidebarAction {
     RenameFavorite(PathBuf),
     PickBarFavorites(bool),
     NewBarFavoriteGroup,
+    NewNestedFavoriteGroup(Vec<String>),
+    BrowseFavoriteGroup(Vec<String>, Point<Pixels>),
+    PickFavoritesIntoGroup(bool, Vec<String>),
+    OpenBarFolder(PathBuf),
     RenameBarFavorite(PathBuf),
     RemoveBarFavorite(PathBuf, bool),
     /// Remove from the sidebar Network section.
@@ -291,7 +295,11 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameBarFavorite(_) => Icon::Rename,
-        A::PickBarFavorites(_) | A::NewBarFavoriteGroup => Icon::Plus,
+        A::PickBarFavorites(_)
+        | A::NewBarFavoriteGroup
+        | A::NewNestedFavoriteGroup(_)
+        | A::PickFavoritesIntoGroup(..) => Icon::Plus,
+        A::BrowseFavoriteGroup(..) | A::OpenBarFolder(_) => Icon::Folder,
         A::RemoveBarFavorite(..) => Icon::Pin,
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
@@ -390,6 +398,10 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::RenamePlace(_)
         | A::RenameFavorite(_)
         | A::NewBarFavoriteGroup
+        | A::NewNestedFavoriteGroup(_)
+        | A::BrowseFavoriteGroup(..)
+        | A::PickFavoritesIntoGroup(..)
+        | A::OpenBarFolder(_)
         | A::PickBarFavorites(_)
         | A::RenameBarFavorite(_)
         | A::RemoveBarFavorite(..) => 1,
@@ -4173,8 +4185,18 @@ impl Workspace {
             SidebarAction::RenameFavorite(path) => {
                 self.start_favorite_rename(&path, false, window, cx)
             }
-            SidebarAction::PickBarFavorites(folders) => self.choose_bar_favorites(folders, cx),
-            SidebarAction::NewBarFavoriteGroup => self.begin_bar_group(window, cx),
+            SidebarAction::PickBarFavorites(folders) => {
+                self.choose_bar_favorites(folders, Vec::new(), cx)
+            }
+            SidebarAction::PickFavoritesIntoGroup(folders, path) => {
+                self.choose_bar_favorites(folders, path, cx)
+            }
+            SidebarAction::NewBarFavoriteGroup => self.begin_bar_group(Vec::new(), window, cx),
+            SidebarAction::NewNestedFavoriteGroup(path) => self.begin_bar_group(path, window, cx),
+            SidebarAction::BrowseFavoriteGroup(path, position) => {
+                self.open_bar_group(path, position, cx)
+            }
+            SidebarAction::OpenBarFolder(path) => self.navigate_active(path, window, cx),
             SidebarAction::RenameBarFavorite(path) => {
                 self.start_favorite_rename(&path, true, window, cx)
             }
